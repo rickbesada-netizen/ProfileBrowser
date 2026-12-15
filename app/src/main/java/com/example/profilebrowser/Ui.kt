@@ -521,12 +521,15 @@ private fun BrowserScreen(
     val focus = LocalFocusManager.current
     var address by remember { mutableStateOf("") }
     var showPrivacy by remember { mutableStateOf(false) }
+    var showBookmarks by remember { mutableStateOf(false) }
+    var bookmarks by remember(session) { mutableStateOf(session.profile.bookmarks) }
     LaunchedEffect(session.url) {
         address = session.url.takeUnless { it == "about:blank" }.orEmpty()
     }
     BackHandler {
         when {
             showPrivacy -> showPrivacy = false
+            showBookmarks -> showBookmarks = false
             session.canGoBack -> session.webView.goBack()
             else -> onClose()
         }
@@ -545,6 +548,38 @@ private fun BrowserScreen(
                 Text(if (showPrivacy) "Back to page" else "Privacy")
             }
             if (!showPrivacy) {
+                TextButton(
+                    onClick = {
+                        val currentUrl = session.url
+                        if (currentUrl.isNotBlank() && currentUrl != "about:blank") {
+                            val title = session.webView.title?.takeIf { it.isNotBlank() } ?: currentUrl
+                            val item = Bookmark(title, currentUrl)
+                            bookmarks = (listOf(item) + bookmarks.filterNot { it.url == currentUrl }).take(100)
+                            onSaveProfile(session.profile.copy(bookmarks = bookmarks))
+                        }
+                    },
+                    enabled = session.url.isNotBlank() && session.url != "about:blank",
+                ) { Text("☆ Save") }
+                Box {
+                    TextButton(onClick = { showBookmarks = true }) { Text("Saved ${bookmarks.size}") }
+                    DropdownMenu(expanded = showBookmarks, onDismissRequest = { showBookmarks = false }) {
+                        if (bookmarks.isEmpty()) {
+                            DropdownMenuItem(text = { Text("No saved pages yet") }, onClick = { showBookmarks = false }, enabled = false)
+                        } else {
+                            bookmarks.forEach { bookmark ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(bookmark.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(bookmark.url, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    },
+                                    onClick = { showBookmarks = false; session.load(bookmark.url) },
+                                )
+                            }
+                        }
+                    }
+                }
                 TextButton(
                     onClick = { session.webView.goBack() },
                     enabled = session.canGoBack,
