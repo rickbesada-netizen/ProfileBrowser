@@ -134,6 +134,32 @@ class LogicTest {
         assertTrue(profile.blockThirdPartyCookies)
     }
 
+    @Test fun fingerprintConfigurationValidatesAndDefaultsToNativeValues() {
+        val defaults = FingerprintConfig()
+        assertNull(defaults.validationError())
+        assertNull(FingerprintConfig(languageTag = "en-AU", timeZoneId = "Australia/Melbourne", hardwareConcurrency = 8, deviceMemoryGb = 8).validationError())
+        assertNotNull(FingerprintConfig(languageTag = "not a valid tag!").validationError())
+        assertNotNull(FingerprintConfig(timeZoneId = "Mars/Olympus").validationError())
+        assertNotNull(FingerprintConfig(hardwareConcurrency = 129).validationError())
+        assertNotNull(FingerprintConfig(deviceMemoryGb = 65).validationError())
+        assertNotNull(FingerprintConfig(customUserAgent = "UA\\r\\nInjected: yes").validationError())
+    }
+
+    @Test fun fingerprintSettingsAreSavedPerProfileAndOldProfilesStillLoad() {
+        val config = FingerprintConfig(
+            customUserAgent = "ExampleBrowser/1.0",
+            languageTag = "en-AU",
+            timeZoneId = "Australia/Melbourne",
+            hardwareConcurrency = 8,
+            deviceMemoryGb = 8,
+        )
+        val profile = BrowserProfile(name = "A", fingerprint = config)
+        assertEquals(config, profile.fingerprint)
+        val old = """{"profiles":[{"id":"1","name":"A","storageId":"p_1"}]}"""
+        val decoded = kotlinx.serialization.json.Json.decodeFromString<AppData>(old).profiles.single()
+        assertEquals(FingerprintConfig(), decoded.fingerprint)
+    }
+
     @Test fun trackerProtectionBlocksKnownTrackerHosts() {
         assertTrue(TrackerProtection.shouldBlock("https://www.google-analytics.com/collect?v=1"))
         assertTrue(TrackerProtection.shouldBlock("https://connect.facebook.net/en_US/fbevents.js"))
