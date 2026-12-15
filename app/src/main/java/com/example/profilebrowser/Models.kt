@@ -36,6 +36,19 @@ data class ProxySettings(
     }
 }
 
+/**
+ * Optional, best-effort JavaScript-visible fingerprint overrides. Blank/zero means use WebView's
+ * native value. These are compatibility/testing controls, not browser-engine isolation.
+ */
+@Serializable
+data class FingerprintConfig(
+    val customUserAgent: String = "",
+    val languageTag: String = "",
+    val timeZoneId: String = "",
+    val hardwareConcurrency: Int = 0,
+    val deviceMemoryGb: Int = 0,
+)
+
 @Serializable
 data class BrowserProfile(
     val id: String = UUID.randomUUID().toString(),
@@ -43,6 +56,7 @@ data class BrowserProfile(
     val startUrl: String = "",
     val proxy: ProxySettings? = null,
     val device: DevicePreset = DevicePreset.THIS_PHONE,
+    val fingerprint: FingerprintConfig = FingerprintConfig(),
     /** Name of the WebView profile holding this profile's cookies, storage and cache. */
     val storageId: String = newStorageId(),
     /** Block known advertising and analytics hosts for this profile. */
