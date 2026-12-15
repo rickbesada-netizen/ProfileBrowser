@@ -212,6 +212,11 @@ private fun EditScreen(
     var startUrl by remember { mutableStateOf(initial.startUrl) }
     var device by remember { mutableStateOf(initial.device) }
     var choosingDevice by remember { mutableStateOf(false) }
+    var customUserAgent by remember { mutableStateOf(initial.fingerprint.customUserAgent) }
+    var languageTag by remember { mutableStateOf(initial.fingerprint.languageTag) }
+    var timeZoneId by remember { mutableStateOf(initial.fingerprint.timeZoneId) }
+    var hardwareConcurrency by remember { mutableStateOf(initial.fingerprint.hardwareConcurrency.takeIf { it > 0 }?.toString().orEmpty()) }
+    var deviceMemoryGb by remember { mutableStateOf(initial.fingerprint.deviceMemoryGb.takeIf { it > 0 }?.toString().orEmpty()) }
     var useProxy by remember { mutableStateOf(initial.proxy != null) }
     var type by remember { mutableStateOf(initial.proxy?.type ?: ProxyType.HTTP) }
     var host by remember { mutableStateOf(initial.proxy?.host.orEmpty()) }
@@ -231,7 +236,17 @@ private fun EditScreen(
         }
         error = if (name.isBlank()) "Enter a name" else proxy?.validationError()
         if (error == null) {
-            onSave(initial.copy(name = name.trim(), startUrl = startUrl.trim(), proxy = proxy, device = device))
+            val fingerprint = FingerprintConfig(
+                customUserAgent = customUserAgent.trim(),
+                languageTag = languageTag.trim(),
+                timeZoneId = timeZoneId.trim(),
+                hardwareConcurrency = hardwareConcurrency.toIntOrNull()?.coerceIn(0, 128) ?: 0,
+                deviceMemoryGb = deviceMemoryGb.toIntOrNull()?.coerceIn(0, 64) ?: 0,
+            )
+            onSave(initial.copy(
+                name = name.trim(), startUrl = startUrl.trim(), proxy = proxy,
+                device = device, fingerprint = fingerprint,
+            ))
         }
     }
 
@@ -252,6 +267,17 @@ private fun EditScreen(
             }
             TextButton(onClick = { choosingDevice = true }) { Text("Change device") }
         }
+        Text("Advanced fingerprint settings", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Optional overrides for values exposed to page JavaScript. They do not change the real device, graphics, fonts or browser engine. Leave blank to use the phone's normal value.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Field("Custom User-Agent (optional)", customUserAgent, { customUserAgent = it })
+        Field("Language tag, e.g. en-AU (optional)", languageTag, { languageTag = it })
+        Field("Time zone, e.g. Australia/Melbourne (optional)", timeZoneId, { timeZoneId = it })
+        Field("Hardware concurrency (1–128, optional)", hardwareConcurrency, { hardwareConcurrency = it }, KeyboardType.Number)
+        Field("Device memory GB (1–64, optional)", deviceMemoryGb, { deviceMemoryGb = it }, KeyboardType.Number)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Use a proxy", Modifier.weight(1f))
             Switch(checked = useProxy, onCheckedChange = { useProxy = it })
