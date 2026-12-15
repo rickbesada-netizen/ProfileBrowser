@@ -11,7 +11,7 @@ cookies, site storage and cache, and can have its own proxy. Kotlin, Compose, An
 
 Debug builds can be inspected from desktop Chrome at `chrome://inspect`.
 
-**Status:** the unit tests pass. The full app has not been compiled or run on a device yet.
+**Status:** Android app foundation is in place. The privacy-protection branch adds first-pass tracker blocking and third-party-cookie restrictions; CI/device verification is still required.
 
 ## Releases and updates
 
@@ -46,14 +46,22 @@ Keep a backup of the keystore. Without the same key, installed copies can't be u
 | `UrlInput.kt` | Turns address-bar text into a URL or a search |
 | `SecureStore.kt` | Saves everything in one file encrypted with an Android Keystore key |
 | `WebProfiles.kt` | WebView profiles, proxy switching, erasing old data |
+| `TrackerProtection.kt` | Blocks requests to a conservative list of known advertising and analytics hosts |
 | `BrowserSession.kt` | One open profile and its WebView |
 | `AppLock.kt` | Fingerprint, face or phone PIN; relocks after 30 seconds away |
 | `MainActivity.kt`, `Ui.kt` | Wiring and screens |
 
+## Privacy protections in this build
+
+- Requests to a conservative list of known advertising and analytics hosts are blocked inside each WebView session.
+- Third-party cookies are disabled for the active WebView.
+- Each profile continues to use its own WebView storage profile for cookies and site data.
+- These are practical privacy protections, not a claim of complete anonymity or fingerprint resistance. WebView does not expose the same extension APIs as desktop Chromium, and sites may still observe ordinary device/browser characteristics.
+
 ## Known limits
 
 - **One profile open at a time.** WebView's proxy setting covers the whole app.
-- **Device presets are for testing.** They change the user agent, client hints, page width,
+- **Device presets are for compatibility testing, not privacy protection.** They change the user agent, client hints, page width,
   `screen` size, `devicePixelRatio`, touch points and `navigator.platform`. Canvas, WebGL, audio,
   fonts, language and time zone stay those of the real phone, and so do CSS media queries for
   pointer type and pixel density. Every preset runs on Chromium, including Safari and Firefox,
