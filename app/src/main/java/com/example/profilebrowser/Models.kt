@@ -1,0 +1,81 @@
+package com.example.profilebrowser
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+@Serializable
+enum class ProxyType(val label: String, val scheme: String) {
+    HTTP("HTTP", "http"),
+    HTTPS("HTTPS", "https"),
+    SOCKS5("SOCKS5", "socks"),
+}
+
+@Serializable
+data class ProxySettings(
+    val type: ProxyType = ProxyType.HTTP,
+    val host: String,
+    val port: Int,
+    val username: String = "",
+    val password: String = "",
+) {
+    /** The rule format that ProxyConfig.Builder.addProxyRule expects. */
+    fun toRule(): String {
+        val safeHost = if (':' in host && !host.startsWith("[")) "[$host]" else host
+        return "${type.scheme}://$safeHost:$port"
+    }
+
+    /** Returns a message for the user, or null when the settings are usable. */
+    fun validationError(): String? = when {
+        host.isBlank() -> "Enter a proxy host"
+        host.any { it.isWhitespace() || it in "/@?#" } -> "Enter the host only, without http:// or a path"
+        host.count { it == ':' } == 1 -> "Put the port in its own field"
+        port !in 1..65535 -> "Port must be between 1 and 65535"
+        type == ProxyType.SOCKS5 && (username.isNotEmpty() || password.isNotEmpty()) ->
+            "WebView can't sign in to a SOCKS5 proxy. Use HTTP, or allow your IP address at the proxy"
+        else -> null
+    }
+}
+
+@Serializable
+data class BrowserProfile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val startUrl: String = "",
+    val proxy: ProxySettings? = null,
+    /** Name of the WebView profile holding this profile's cookies, storage and cache. */
+    val storageId: String = newStorageId(),
+)
+
+fun newStorageId(): String = "p_" + UUID.randomUUID().toString().replace("-", "")
+
+/** Everything that is saved to disk. All changes are pure functions, so they are easy to test. */
+@Serializable
+data class AppData(
+    val profiles: List<BrowserProfile> = emptyList(),
+    val lockEnabled: Boolean = false,
+    /** WebView data waiting to be erased. See [WebProfiles.purge]. */
+    val pendingErase: Set<String> = emptySet(),
+) {
+    fun upsert(profile: BrowserProfile): AppData {
+        val index = profiles.indexOfFirst { it.id == profile.id }
+        return if (index < 0) {
+            copy(profiles = profiles + profile)
+        } else {
+            copy(profiles = profiles.toMutableList().also { it[index] = profile })
+        }
+    }
+
+    fun remove(id: String): AppData {
+        val target = profiles.find { it.id == id } ?: return this
+        return copy(profiles = profiles - target, pendingErase = pendingErase + target.storageId)
+    }
+
+    /** Gives a profile brand-new storage and queues the old storage for erasure. */
+    fun reset(id: String): AppData {
+        val target = profiles.find { it.id == id } ?: return this
+        return upsert(target.copy(storageId = newStorageId()))
+            .copy(pendingErase = pendingErase + target.storageId)
+    }
+
+    fun erased(storageIds: Set<String>): AppData = copy(pendingErase = pendingErase - storageIds)
+}

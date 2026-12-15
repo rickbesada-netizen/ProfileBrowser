@@ -1,0 +1,70 @@
+# Profile Browser
+
+Android starter app for testing websites with separate browser profiles. Each profile has its own
+cookies, site storage and cache, and can have its own proxy. Kotlin, Compose, Android 10+ (API 29).
+
+## Run it
+
+1. Open this folder in Android Studio and let Gradle sync.
+2. Run the `app` configuration on a device with an up-to-date Android System WebView.
+3. Run unit tests with `./gradlew test`.
+
+Debug builds can be inspected from desktop Chrome at `chrome://inspect`.
+
+**Status:** the unit tests pass. The full app has not been compiled or run on a device yet.
+
+## Releases and updates
+
+Every push to `main` runs the tests, builds a signed APK and publishes it as a GitHub release.
+The newest one is always at `releases/latest/download/ProfileBrowser.apk` in the repository.
+
+The installed app looks for a newer release when it opens (at most every six hours), downloads it
+and asks before installing. The repository must be public. These requests use the normal network,
+not a profile's proxy.
+
+Releases need two repository secrets (Settings > Secrets and variables > Actions):
+
+- `KEYSTORE_BASE64`: the signing keystore, base64 encoded, with a key named `release`
+- `KEYSTORE_PASSWORD`: its password
+
+Keep a backup of the keystore. Without the same key, installed copies can't be updated.
+
+## Check these first on a device
+
+- Sign in to a site in profile A, then open it in B. B should be signed out.
+- Open an IP-check page in a proxied profile, then in one without a proxy.
+- Stop the proxy and reload. The page should fail, not load directly.
+- Use a proxy that needs a username and password.
+- Reset a profile, force-stop the app, reopen it, and confirm the old login is gone.
+
+## How it fits together
+
+| File | Job |
+| --- | --- |
+| `Models.kt` | Profiles, proxy settings and all changes to saved data (pure Kotlin) |
+| `UrlInput.kt` | Turns address-bar text into a URL or a search |
+| `SecureStore.kt` | Saves everything in one file encrypted with an Android Keystore key |
+| `WebProfiles.kt` | WebView profiles, proxy switching, erasing old data |
+| `BrowserSession.kt` | One open profile and its WebView |
+| `AppLock.kt` | Fingerprint, face or phone PIN; relocks after 30 seconds away |
+| `MainActivity.kt`, `Ui.kt` | Wiring and screens |
+
+## Known limits
+
+- **One profile open at a time.** WebView's proxy setting covers the whole app.
+- **Google sign-in is blocked.** Google refuses OAuth in embedded WebViews. Test those flows in
+  Chrome or a Custom Tab.
+- **The proxy is not a privacy guarantee.** WebRTC may reveal the real IP address, local addresses
+  can skip the proxy, and a closed profile's service worker could briefly outlive it.
+- **SOCKS5 logins don't work** in WebView. Use an HTTP proxy for those.
+- **Deleted data is erased on the next cold start** if the profile was used in the current run.
+- Downloads, tabs, camera, microphone and location are not built yet.
+- Plain `http://` is allowed so staging and LAN servers work.
+
+## Before release
+
+Google Play does not let apps update themselves, so remove `Updater.kt` and the
+`REQUEST_INSTALL_PACKAGES` permission for a Play version.
+
+Change `com.example.profilebrowser` to your own package name, replace the icon, set up signing and
+code shrinking, and check Google Play's current target SDK requirement.

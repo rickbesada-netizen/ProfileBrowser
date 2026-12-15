@@ -1,0 +1,90 @@
+package com.example.profilebrowser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LogicTest {
+    private fun proxy(type: ProxyType = ProxyType.HTTP, host: String = "proxy.test", port: Int = 8080) =
+        ProxySettings(type, host, port)
+
+    @Test fun addressesBecomeUrls() {
+        assertEquals("https://example.com", UrlInput.toUrl(" example.com "))
+        assertEquals("https://example.com:8443/a?b=c", UrlInput.toUrl("example.com:8443/a?b=c"))
+        assertEquals("http://example.com", UrlInput.toUrl("http://example.com"))
+        assertEquals("HTTPS://Example.com", UrlInput.toUrl("HTTPS://Example.com"))
+    }
+
+    @Test fun localServersUseHttp() {
+        assertEquals("http://localhost:3000/login", UrlInput.toUrl("localhost:3000/login"))
+        assertEquals("http://192.168.1.20:8080", UrlInput.toUrl("192.168.1.20:8080"))
+        assertEquals("http://[::1]:3000", UrlInput.toUrl("[::1]:3000"))
+    }
+
+    @Test fun otherTextBecomesASearch() {
+        assertEquals("https://duckduckgo.com/?q=what+is+example.com", UrlInput.toUrl("what is example.com"))
+        assertTrue(UrlInput.toUrl("javascript:alert(1)").startsWith("https://duckduckgo.com/"))
+        assertTrue(UrlInput.toUrl("file:///sdcard/a").startsWith("https://duckduckgo.com/"))
+        assertEquals("about:blank", UrlInput.toUrl(""))
+    }
+
+    @Test fun proxyRules() {
+        assertEquals("http://proxy.test:8080", proxy().toRule())
+        assertEquals("socks://proxy.test:1080", proxy(ProxyType.SOCKS5, port = 1080).toRule())
+        assertEquals("https://[2001:db8::1]:443", proxy(ProxyType.HTTPS, "2001:db8::1", 443).toRule())
+    }
+
+    @Test fun proxyValidation() {
+        assertNull(proxy().validationError())
+        assertNull(proxy(host = "2001:db8::1").validationError())
+        for (bad in listOf("", "http://proxy.test", "proxy.test:80", "user@proxy.test", "a b")) {
+            assertNotNull(bad, proxy(host = bad).validationError())
+        }
+        assertNotNull(proxy(port = 0).validationError())
+        assertNotNull(proxy(port = 65536).validationError())
+        assertNotNull(proxy(ProxyType.SOCKS5).copy(username = "u").validationError())
+        assertNotNull(proxy(ProxyType.SOCKS5).copy(password = "p").validationError())
+    }
+
+    @Test fun profilesGetSeparateStorage() {
+        assertNotEquals(BrowserProfile(name = "A").storageId, BrowserProfile(name = "A").storageId)
+    }
+
+    @Test fun editingKeepsStorageAndOrder() {
+        val a = BrowserProfile(name = "A")
+        val b = BrowserProfile(name = "B")
+        val data = AppData().upsert(a).upsert(b).upsert(a.copy(name = "A2"))
+        assertEquals(listOf("A2", "B"), data.profiles.map { it.name })
+        assertEquals(a.storageId, data.profiles[0].storageId)
+    }
+
+    @Test fun resetSwapsStorageAndQueuesTheOldOne() {
+        val a = BrowserProfile(name = "A", proxy = proxy())
+        val data = AppData().upsert(a).reset(a.id)
+        assertNotEquals(a.storageId, data.profiles.single().storageId)
+        assertEquals(a.proxy, data.profiles.single().proxy)
+        assertEquals(setOf(a.storageId), data.pendingErase)
+        assertTrue(data.erased(setOf(a.storageId)).pendingErase.isEmpty())
+    }
+
+    @Test fun removeQueuesStorageForErasure() {
+        val a = BrowserProfile(name = "A")
+        val data = AppData().upsert(a).remove(a.id).remove("unknown")
+        assertTrue(data.profiles.isEmpty())
+        assertEquals(setOf(a.storageId), data.pendingErase)
+    }
+
+    @Test fun onlyNewerReleasesAreOffered() {
+        val apk = ReleaseAsset("ProfileBrowser.apk", "https://github.com/a.apk", 5)
+        val release = Release("v12", listOf(ReleaseAsset("notes.txt", "https://github.com/n", 1), apk))
+        assertEquals(apk, release.updateFor(11))
+        assertNull(release.updateFor(12))
+        assertNull(release.updateFor(13))
+        assertNull(Release("v12").updateFor(11))
+        assertNull(release.copy(tag = "beta").updateFor(1))
+        assertNull(Release("v12", listOf(apk.copy(url = "http://x/a.apk"))).updateFor(11))
+    }
+}

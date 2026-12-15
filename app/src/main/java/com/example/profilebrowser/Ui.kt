@@ -1,0 +1,395 @@
+package com.example.profilebrowser
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+@Composable
+fun AppUi(
+    viewModel: AppViewModel,
+    session: BrowserSession?,
+    profilesSupported: Boolean,
+    onOpen: (BrowserProfile) -> Unit,
+    onClose: () -> Unit,
+    onUnlock: () -> Unit,
+    onToggleLock: (Boolean) -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var editing by remember { mutableStateOf<BrowserProfile?>(null) }
+
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it)
+            viewModel.show(null)
+        }
+    }
+
+    MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { insets ->
+            Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()) {
+                val data = state.data
+                val draft = editing
+                when {
+                    data == null -> Unit
+                    !state.unlocked -> LockScreen(onUnlock)
+                    !profilesSupported -> Text(
+                        "This app needs a newer Android System WebView. Update it in the Play Store, then reopen the app.",
+                        Modifier.padding(24.dp),
+                    )
+                    session != null -> key(session) { BrowserScreen(session, onClose) }
+                    draft != null -> key(draft.id) {
+                        EditScreen(
+                            initial = draft,
+                            isNew = data.profiles.none { it.id == draft.id },
+                            onSave = { viewModel.save(it); editing = null },
+                            onReset = { viewModel.reset(draft.id); editing = null },
+                            onDelete = { viewModel.delete(draft.id); editing = null },
+                            onCancel = { editing = null },
+                        )
+                    }
+                    else -> ProfileList(
+                        data = data,
+                        onOpen = onOpen,
+                        onEdit = { editing = it },
+                        onToggleLock = onToggleLock,
+                        checking = state.checkingUpdate,
+                        onCheckUpdate = { viewModel.checkForUpdate(manual = true) },
+                    )
+                }
+                // Waits until you're back on the list, so it never interrupts a test.
+                val update = state.update
+                if (update != null && data != null && state.unlocked && session == null && draft == null) {
+                    AlertDialog(
+                        onDismissRequest = viewModel::dismissUpdate,
+                        title = { Text("Update ready") },
+                        text = { Text("Version 0.1.${update.versionCode} has been downloaded.") },
+                        confirmButton = {
+                            TextButton(onClick = viewModel::installUpdate) { Text("Install") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = viewModel::dismissUpdate) { Text("Later") }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    LaunchedEffect(Unit) { onUnlock() }
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Profile Browser is locked", style = MaterialTheme.typography.titleLarge)
+        Button(onClick = onUnlock, modifier = Modifier.padding(top = 16.dp)) { Text("Unlock") }
+    }
+}
+
+@Composable
+private fun ProfileList(
+    data: AppData,
+    onOpen: (BrowserProfile) -> Unit,
+    onEdit: (BrowserProfile) -> Unit,
+    onToggleLock: (Boolean) -> Unit,
+    checking: Boolean,
+    onCheckUpdate: () -> Unit,
+) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Profiles", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                Button(onClick = { onEdit(BrowserProfile(name = "")) }) { Text("New profile") }
+            }
+        }
+        if (data.profiles.isEmpty()) {
+            item { Text("Each profile keeps its own cookies, logins and site data. Create one to start.") }
+        }
+        items(data.profiles, key = { it.id }) { profile ->
+            Card(Modifier.fillMaxWidth().clickable(onClickLabel = "Open") { onOpen(profile) }) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            profile.proxy?.let { "${it.type.label} ${it.host}:${it.port}" } ?: "No proxy",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    TextButton(onClick = { onEdit(profile) }) { Text("Edit") }
+                }
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Lock app", Modifier.weight(1f))
+                Switch(checked = data.lockEnabled, onCheckedChange = onToggleLock)
+            }
+            Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Version ${BuildConfig.VERSION_NAME}", Modifier.weight(1f))
+                TextButton(onClick = onCheckUpdate, enabled = !checking) {
+                    Text(if (checking) "Checking…" else "Check for updates")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditScreen(
+    initial: BrowserProfile,
+    isNew: Boolean,
+    onSave: (BrowserProfile) -> Unit,
+    onReset: () -> Unit,
+    onDelete: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    var name by remember { mutableStateOf(initial.name) }
+    var startUrl by remember { mutableStateOf(initial.startUrl) }
+    var useProxy by remember { mutableStateOf(initial.proxy != null) }
+    var type by remember { mutableStateOf(initial.proxy?.type ?: ProxyType.HTTP) }
+    var host by remember { mutableStateOf(initial.proxy?.host.orEmpty()) }
+    var port by remember { mutableStateOf(initial.proxy?.port?.toString().orEmpty()) }
+    var username by remember { mutableStateOf(initial.proxy?.username.orEmpty()) }
+    var password by remember { mutableStateOf(initial.proxy?.password.orEmpty()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf<Confirm?>(null) }
+
+    BackHandler(onBack = onCancel)
+
+    fun submit() {
+        val proxy = if (useProxy) {
+            ProxySettings(type, host.trim(), port.toIntOrNull() ?: 0, username.trim(), password)
+        } else {
+            null
+        }
+        error = if (name.isBlank()) "Enter a name" else proxy?.validationError()
+        if (error == null) {
+            onSave(initial.copy(name = name.trim(), startUrl = startUrl.trim(), proxy = proxy))
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            if (isNew) "New profile" else "Edit profile",
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        Field("Name", name, { name = it })
+        Field("Start page (optional)", startUrl, { startUrl = it }, KeyboardType.Uri)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Use a proxy", Modifier.weight(1f))
+            Switch(checked = useProxy, onCheckedChange = { useProxy = it })
+        }
+        if (useProxy) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProxyType.entries.forEach { option ->
+                    FilterChip(
+                        selected = type == option,
+                        onClick = { type = option },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+            Field("Host", host, { host = it }, KeyboardType.Uri)
+            Field("Port", port, { port = it }, KeyboardType.Number)
+            if (type != ProxyType.SOCKS5 || username.isNotEmpty() || password.isNotEmpty()) {
+                Field("Username (optional)", username, { username = it })
+                Field("Password (optional)", password, { password = it }, KeyboardType.Password)
+            }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = ::submit) { Text("Save") }
+            TextButton(onClick = onCancel) { Text("Cancel") }
+        }
+        if (!isNew) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { confirm = Confirm.RESET }) { Text("Reset site data") }
+                TextButton(onClick = { confirm = Confirm.DELETE }) {
+                    Text("Delete profile", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+
+    confirm?.let { action ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(action.title) },
+            text = { Text(action.body) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    if (action == Confirm.RESET) onReset() else onDelete()
+                }) { Text(action.button) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private enum class Confirm(val title: String, val body: String, val button: String) {
+    RESET(
+        "Reset site data?",
+        "The profile starts fresh, signed out everywhere. Its name and proxy stay. Unsaved edits are lost.",
+        "Reset",
+    ),
+    DELETE("Delete this profile?", "Its settings, logins and site data will be removed.", "Delete"),
+}
+
+@Composable
+private fun Field(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    keyboard: KeyboardType = KeyboardType.Text,
+) {
+    val hidden = keyboard == KeyboardType.Password
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        visualTransformation = if (hidden) {
+            PasswordVisualTransformation()
+        } else {
+            VisualTransformation.None
+        },
+    )
+}
+
+@Composable
+private fun BrowserScreen(session: BrowserSession, onClose: () -> Unit) {
+    val focus = LocalFocusManager.current
+    var address by remember { mutableStateOf("") }
+    LaunchedEffect(session.url) {
+        address = session.url.takeUnless { it == "about:blank" }.orEmpty()
+    }
+    BackHandler { if (session.canGoBack) session.webView.goBack() else onClose() }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                session.profile.name,
+                Modifier.weight(1f).padding(start = 8.dp),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TextButton(onClick = { session.webView.reload() }) { Text("Reload") }
+            TextButton(onClick = onClose) { Text("Close") }
+        }
+        OutlinedTextField(
+            value = address,
+            onValueChange = { address = it },
+            placeholder = { Text("Search or enter address") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = {
+                focus.clearFocus()
+                session.load(address)
+            }),
+        )
+        if (session.progress < 100) {
+            LinearProgressIndicator(
+                progress = { session.progress / 100f },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        AndroidView(
+            factory = {
+                session.detach() // it may still be attached from before the app was locked
+                session.webView
+            },
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        )
+    }
+
+    session.authRequest?.let { request -> key(request) { AuthDialog(session, request) } }
+}
+
+@Composable
+private fun AuthDialog(session: BrowserSession, request: BrowserSession.AuthRequest) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = session::cancelAuth,
+        title = { Text("Sign in to ${request.host}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (request.realm.isNotBlank()) Text(request.realm)
+                Field("Username", username, { username = it })
+                Field("Password", password, { password = it }, KeyboardType.Password)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { session.answerAuth(username, password) }) { Text("Sign in") }
+        },
+        dismissButton = { TextButton(onClick = session::cancelAuth) { Text("Cancel") } },
+    )
+}
