@@ -36,7 +36,18 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            # Picks out the long value, so a label or space copied with it does no harm.
+            VALUE=$(printf '%s' "$KEYSTORE_BASE64" | grep -oE '[A-Za-z0-9+/]{1000,}={0,2}' | head -n 1 || true)
+            PASSWORD=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '[:space:]')
+            if ! printf '%s' "$VALUE" | base64 -d > "$RUNNER_TEMP/release.keystore"; then
+              echo "::error::KEYSTORE_BASE64 is incomplete. Paste the whole value again."
+              exit 1
+            fi
+            if ! STOREPASS="$PASSWORD" keytool -list -keystore "$RUNNER_TEMP/release.keystore" \
+                -storepass:env STOREPASS -alias release > /dev/null; then
+              echo "::error::The keystore couldn't be opened. Paste both secrets again."
+              exit 1
+            fi
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::No release made. Add the KEYSTORE_BASE64 and KEYSTORE_PASSWORD secrets."
@@ -58,6 +69,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD: ${{ github.run_number }}
         run: |
+          KEYSTORE_PASSWORD=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '[:space:]')
+          export KEYSTORE_PASSWORD
           ./gradlew assembleRelease -PbuildNumber="$BUILD"
           cp app/build/outputs/apk/release/app-release.apk ProfileBrowser.apk
           gh release create "v$BUILD" ProfileBrowser.apk --target "$GITHUB_SHA" \
