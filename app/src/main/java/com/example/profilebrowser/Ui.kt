@@ -234,15 +234,15 @@ private fun EditScreen(
         } else {
             null
         }
-        error = if (name.isBlank()) "Enter a name" else proxy?.validationError()
+        val fingerprint = FingerprintConfig(
+            customUserAgent = customUserAgent.trim(),
+            languageTag = languageTag.trim(),
+            timeZoneId = timeZoneId.trim(),
+            hardwareConcurrency = hardwareConcurrency.toIntOrNull() ?: 0,
+            deviceMemoryGb = deviceMemoryGb.toIntOrNull() ?: 0,
+        )
+        error = if (name.isBlank()) "Enter a name" else proxy?.validationError() ?: fingerprint.validationError()
         if (error == null) {
-            val fingerprint = FingerprintConfig(
-                customUserAgent = customUserAgent.trim(),
-                languageTag = languageTag.trim(),
-                timeZoneId = timeZoneId.trim(),
-                hardwareConcurrency = hardwareConcurrency.toIntOrNull()?.coerceIn(0, 128) ?: 0,
-                deviceMemoryGb = deviceMemoryGb.toIntOrNull()?.coerceIn(0, 64) ?: 0,
-            )
             onSave(initial.copy(
                 name = name.trim(), startUrl = startUrl.trim(), proxy = proxy,
                 device = device, fingerprint = fingerprint,
