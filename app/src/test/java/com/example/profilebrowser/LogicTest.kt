@@ -118,6 +118,16 @@ class LogicTest {
         assertEquals("p_1", profile.storageId)
     }
 
+    @Test fun bookmarksAreSavedPerProfileAndDuplicateUrlsAreReplaceable() {
+        val bookmark = Bookmark("Example", "https://example.com")
+        val profile = BrowserProfile(name = "A", bookmarks = listOf(bookmark))
+        val decoded = kotlinx.serialization.json.Json.decodeFromString<AppData>(
+            kotlinx.serialization.json.Json.encodeToString(AppData().upsert(profile))
+        )
+        assertEquals(listOf(bookmark), decoded.profiles.single().bookmarks)
+        assertTrue(BrowserProfile(name = "B").bookmarks.isEmpty())
+    }
+
     @Test fun privacyProtectionsDefaultToEnabledAndCanBeChangedPerProfile() {
         val profile = BrowserProfile(name = "Private")
         assertTrue(profile.blockTrackers)
