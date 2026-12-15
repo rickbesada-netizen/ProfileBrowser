@@ -117,4 +117,18 @@ class LogicTest {
         assertEquals(DevicePreset.THIS_PHONE, profile.device)
         assertEquals("p_1", profile.storageId)
     }
+
+    @Test fun trackerProtectionBlocksKnownTrackerHosts() {
+        assertTrue(TrackerProtection.shouldBlock("https://www.google-analytics.com/collect?v=1"))
+        assertTrue(TrackerProtection.shouldBlock("https://connect.facebook.net/en_US/fbevents.js"))
+        assertTrue(TrackerProtection.shouldBlock("https://sub.hotjar.com/script.js"))
+    }
+
+    @Test fun trackerProtectionDoesNotBlockLookalikeOrOrdinaryHosts() {
+        assertTrue(!TrackerProtection.shouldBlock("https://example.com/page"))
+        assertTrue(!TrackerProtection.shouldBlock("https://notgoogle-analytics.com/collect"))
+        assertTrue(!TrackerProtection.shouldBlock("https://google-analytics.com.example.org/collect"))
+        assertTrue(!TrackerProtection.shouldBlock("not a url"))
+    }
+
 }
