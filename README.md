@@ -11,7 +11,7 @@ cookies, site storage and cache, and can have its own proxy. Kotlin, Compose, An
 
 Debug builds can be inspected from desktop Chrome at `chrome://inspect`.
 
-**Status:** Android app foundation is in place. The privacy-protection branch adds first-pass tracker blocking and third-party-cookie restrictions; CI/device verification is still required.
+**Status:** Android app with per-profile storage, proxy settings, tracker blocking, third-party-cookie restrictions, device presets and best-effort fingerprint controls. Presets are not complete browser or operating-system emulation.
 
 ## Releases and updates
 
@@ -65,7 +65,7 @@ Keep a backup of the keystore. Without the same key, installed copies can't be u
 - **One profile open at a time.** WebView's proxy setting covers the whole app.
 - **Device presets are for compatibility testing, not privacy protection.** They change the user agent, client hints, page width,
   `screen` size, `devicePixelRatio`, touch points and `navigator.platform`. Canvas, WebGL, audio,
-  fonts, language and time zone stay those of the real phone, and so do CSS media queries for
+  fonts, language and time zone overrides only affect selected JavaScript-visible values and may be detectable, and so do CSS media queries for
   pointer type and pixel density. Every preset runs on Chromium, including Safari and Firefox,
   so check those browsers' rendering on a real device.
 - **Google sign-in is blocked.** Google refuses OAuth in embedded WebViews. Test those flows in

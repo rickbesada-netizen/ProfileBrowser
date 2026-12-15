@@ -74,4 +74,4 @@ jobs:
           ./gradlew assembleRelease -PbuildNumber="$BUILD"
           cp app/build/outputs/apk/release/app-release.apk ProfileBrowser.apk
           gh release create "v$BUILD" ProfileBrowser.apk --target "$GITHUB_SHA" \
-            --title "Profile Browser 0.1.$BUILD" --generate-notes --latest
+            --title "Profile Browser 1.0.$BUILD" --generate-notes --latest

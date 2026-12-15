@@ -27,6 +27,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -115,7 +117,7 @@ fun AppUi(
                     AlertDialog(
                         onDismissRequest = viewModel::dismissUpdate,
                         title = { Text("Update ready") },
-                        text = { Text("Version 0.1.${update.versionCode} has been downloaded.") },
+                        text = { Text("Version 1.0.${update.versionCode} has been downloaded.") },
                         confirmButton = {
                             TextButton(onClick = viewModel::installUpdate) { Text("Install") }
                         },
@@ -212,6 +214,8 @@ private fun EditScreen(
     var startUrl by remember { mutableStateOf(initial.startUrl) }
     var device by remember { mutableStateOf(initial.device) }
     var choosingDevice by remember { mutableStateOf(false) }
+    var quickSetupMenu by remember { mutableStateOf(false) }
+    var selectedQuickSetup by remember { mutableStateOf("Choose a ready-made setup") }
     var customUserAgent by remember { mutableStateOf(initial.fingerprint.customUserAgent) }
     var languageTag by remember { mutableStateOf(initial.fingerprint.languageTag) }
     var timeZoneId by remember { mutableStateOf(initial.fingerprint.timeZoneId) }
@@ -267,17 +271,62 @@ private fun EditScreen(
             }
             TextButton(onClick = { choosingDevice = true }) { Text("Change device") }
         }
-        Text("Advanced fingerprint settings", style = MaterialTheme.typography.titleMedium)
+        Text("Easy fingerprint setup", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Optional overrides for values exposed to page JavaScript. They do not change the real device, graphics, fonts or browser engine. Leave blank to use the phone's normal value.",
+            "Choose a ready-made setup below. It fills in the device and common settings for you. You can leave everything on Automatic if you are unsure.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Field("Custom User-Agent (optional)", customUserAgent, { customUserAgent = it })
-        Field("Language tag, e.g. en-AU (optional)", languageTag, { languageTag = it })
-        Field("Time zone, e.g. Australia/Melbourne (optional)", timeZoneId, { timeZoneId = it })
-        Field("Hardware concurrency (1–128, optional)", hardwareConcurrency, { hardwareConcurrency = it }, KeyboardType.Number)
-        Field("Device memory GB (1–64, optional)", deviceMemoryGb, { deviceMemoryGb = it }, KeyboardType.Number)
+        Box(Modifier.fillMaxWidth()) {
+            Button(onClick = { quickSetupMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(selectedQuickSetup)
+            }
+            DropdownMenu(expanded = quickSetupMenu, onDismissRequest = { quickSetupMenu = false }) {
+                quickSetups.forEach { preset ->
+                    DropdownMenuItem(
+                        text = { Text(preset.label) },
+                        onClick = {
+                            device = preset.device
+                            languageTag = preset.language
+                            timeZoneId = preset.timeZone
+                            hardwareConcurrency = preset.cores
+                            deviceMemoryGb = preset.memory
+                            customUserAgent = ""
+                            selectedQuickSetup = preset.label
+                            quickSetupMenu = false
+                        },
+                    )
+                }
+            }
+        }
+        Text(
+            "These are best-effort WebView settings, not complete iPhone, Windows or Mac browser emulation.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text("Fine-tune settings (optional)", style = MaterialTheme.typography.titleMedium)
+        ChoiceField("Language", languageTag.ifBlank { "Automatic (use phone)" }, listOf(
+            "Automatic (use phone)" to "", "English (Australia)" to "en-AU",
+            "English (United States)" to "en-US", "English (United Kingdom)" to "en-GB",
+            "English (Canada)" to "en-CA", "Arabic" to "ar", "French" to "fr-FR",
+            "German" to "de-DE", "Spanish" to "es-ES",
+        )) { languageTag = it }
+        ChoiceField("Time zone", timeZoneId.ifBlank { "Automatic (use phone)" }, listOf(
+            "Automatic (use phone)" to "", "Melbourne / Sydney" to "Australia/Melbourne",
+            "Brisbane" to "Australia/Brisbane", "Perth" to "Australia/Perth",
+            "Auckland" to "Pacific/Auckland", "London" to "Europe/London",
+            "New York" to "America/New_York", "Los Angeles" to "America/Los_Angeles",
+            "Dubai" to "Asia/Dubai", "Singapore" to "Asia/Singapore", "Tokyo" to "Asia/Tokyo",
+        )) { timeZoneId = it }
+        ChoiceField("Hardware threads", hardwareConcurrency.ifBlank { "Automatic (use phone)" }, listOf(
+            "Automatic (use phone)" to "", "2 threads" to "2", "4 threads" to "4",
+            "6 threads" to "6", "8 threads" to "8", "12 threads" to "12", "16 threads" to "16",
+        )) { hardwareConcurrency = it }
+        ChoiceField("Device memory", deviceMemoryGb.ifBlank { "Automatic (use phone)" }, listOf(
+            "Automatic (use phone)" to "", "2 GB" to "2", "4 GB" to "4",
+            "6 GB" to "6", "8 GB" to "8", "12 GB" to "12", "16 GB" to "16",
+        )) { deviceMemoryGb = it }
+        Field("Custom User-Agent (advanced; leave blank normally)", customUserAgent, { customUserAgent = it })
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Use a proxy", Modifier.weight(1f))
             Switch(checked = useProxy, onCheckedChange = { useProxy = it })
@@ -335,6 +384,59 @@ private fun EditScreen(
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
+    }
+}
+
+
+
+private data class QuickSetup(
+    val label: String,
+    val device: DevicePreset,
+    val language: String,
+    val timeZone: String,
+    val cores: String,
+    val memory: String,
+)
+
+private val quickSetups = listOf(
+    QuickSetup("Recommended · Use this phone", DevicePreset.THIS_PHONE, "", "", "", ""),
+    QuickSetup("Android · Pixel 8 / Chrome", DevicePreset.PIXEL_8, "en-AU", "Australia/Melbourne", "8", "8"),
+    QuickSetup("Android · Galaxy S24 / Chrome", DevicePreset.GALAXY_S24, "en-AU", "Australia/Melbourne", "8", "8"),
+    QuickSetup("Android · Budget phone / Chrome", DevicePreset.ANDROID_BUDGET, "en-AU", "Australia/Melbourne", "4", "4"),
+    QuickSetup("Apple · iPhone 16 / Safari-style", DevicePreset.IPHONE, "en-AU", "Australia/Melbourne", "6", "6"),
+    QuickSetup("Apple · iPhone 16 Pro Max", DevicePreset.IPHONE_PRO_MAX, "en-AU", "Australia/Melbourne", "6", "6"),
+    QuickSetup("Apple · iPad", DevicePreset.IPAD, "en-AU", "Australia/Melbourne", "8", "8"),
+    QuickSetup("Apple · iPad Pro", DevicePreset.IPAD_PRO, "en-AU", "Australia/Melbourne", "8", "8"),
+    QuickSetup("Computer · Windows / Chrome", DevicePreset.WINDOWS_CHROME, "en-US", "America/New_York", "8", "8"),
+    QuickSetup("Computer · Windows / Edge-style", DevicePreset.WINDOWS_EDGE, "en-US", "America/New_York", "8", "8"),
+    QuickSetup("Computer · Mac / Safari-style", DevicePreset.MAC_SAFARI, "en-US", "America/Los_Angeles", "8", "8"),
+    QuickSetup("Computer · Linux / Chrome", DevicePreset.LINUX_CHROME, "en-US", "America/Los_Angeles", "8", "8"),
+    QuickSetup("Computer · Chromebook", DevicePreset.CHROMEBOOK, "en-US", "America/Los_Angeles", "4", "4"),
+)
+
+@Composable
+private fun ChoiceField(
+    label: String,
+    selectedLabel: String,
+    options: List<Pair<String, String>>,
+    onSelected: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        Box(Modifier.fillMaxWidth()) {
+            TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(selectedLabel, modifier = Modifier.fillMaxWidth())
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { (title, value) ->
+                    DropdownMenuItem(
+                        text = { Text(title) },
+                        onClick = { onSelected(value); expanded = false },
+                    )
+                }
+            }
+        }
     }
 }
 
