@@ -5,6 +5,8 @@ import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.util.concurrent.Executor
@@ -19,6 +21,28 @@ object WebProfiles {
         val profile = ProfileStore.getInstance().getOrCreateProfile(storageId)
         WebViewCompat.setProfile(webView, storageId)
         return profile
+    }
+
+    /** Must run before the first page is loaded. */
+    fun applyDevice(webView: WebView, device: DevicePreset) {
+        val settings = webView.settings
+        val userAgent = device.userAgent(settings.userAgentString) ?: return
+        settings.userAgentString = userAgent
+        if (device.usesClientHints &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)
+        ) {
+            // Starts from WebView's own values, so the real browser brand is still reported.
+            val hints = UserAgentMetadata.Builder(WebSettingsCompat.getUserAgentMetadata(settings))
+                .setPlatform(device.platform)
+                .setModel(device.model)
+                .setMobile(device.mobile)
+                .build()
+            WebSettingsCompat.setUserAgentMetadata(settings, hints)
+        }
+        val script = device.viewportScript()
+        if (script != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(webView, script, setOf("*"))
+        }
     }
 
     /**

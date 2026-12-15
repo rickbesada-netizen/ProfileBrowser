@@ -42,6 +42,7 @@ data class BrowserProfile(
     val name: String,
     val startUrl: String = "",
     val proxy: ProxySettings? = null,
+    val device: DevicePreset = DevicePreset.THIS_PHONE,
     /** Name of the WebView profile holding this profile's cookies, storage and cache. */
     val storageId: String = newStorageId(),
 )

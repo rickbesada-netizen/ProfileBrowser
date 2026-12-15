@@ -42,6 +42,7 @@ Keep a backup of the keystore. Without the same key, installed copies can't be u
 | File | Job |
 | --- | --- |
 | `Models.kt` | Profiles, proxy settings and all changes to saved data (pure Kotlin) |
+| `DevicePreset.kt` | The list of devices a profile can be tested as; add your own here |
 | `UrlInput.kt` | Turns address-bar text into a URL or a search |
 | `SecureStore.kt` | Saves everything in one file encrypted with an Android Keystore key |
 | `WebProfiles.kt` | WebView profiles, proxy switching, erasing old data |
@@ -52,6 +53,9 @@ Keep a backup of the keystore. Without the same key, installed copies can't be u
 ## Known limits
 
 - **One profile open at a time.** WebView's proxy setting covers the whole app.
+- **Device presets are for testing.** They change the user agent, client hints and page width.
+  `screen.width`, canvas, WebGL, fonts, language and time zone stay those of the real phone, and
+  Safari presets still run on Chromium. Sites can tell it is an Android WebView.
 - **Google sign-in is blocked.** Google refuses OAuth in embedded WebViews. Test those flows in
   Chrome or a Custom Tab.
 - **The proxy is not a privacy guarantee.** WebRTC may reveal the real IP address, local addresses

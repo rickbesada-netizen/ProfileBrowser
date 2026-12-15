@@ -47,11 +47,14 @@ class BrowserSession(
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
             builtInZoomControls = true
             displayZoomControls = false
             allowFileAccess = false
             allowContentAccess = false
         }
+        WebProfiles.applyDevice(webView, profile.device)
         webView.webViewClient = Client()
         webView.webChromeClient = Chrome()
         webView.setDownloadListener { _, _, _, _, _ ->

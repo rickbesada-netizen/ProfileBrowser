@@ -87,4 +87,26 @@ class LogicTest {
         assertNull(release.copy(tag = "beta").updateFor(1))
         assertNull(Release("v12", listOf(apk.copy(url = "http://x/a.apk"))).updateFor(11))
     }
+
+    @Test fun devicePresets() {
+        val real = "Mozilla/5.0 (Linux; Android 15; X; wv) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Version/4.0 Chrome/143.0.7000.1 Mobile Safari/537.36"
+        assertNull(DevicePreset.THIS_PHONE.userAgent(real))
+        assertNull(DevicePreset.THIS_PHONE.viewportScript())
+        assertEquals(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/143.0.0.0 Safari/537.36",
+            DevicePreset.WINDOWS_CHROME.userAgent(real),
+        )
+        assertTrue(DevicePreset.PIXEL_8.userAgent(real)!!.endsWith("Chrome/143.0.0.0 Mobile Safari/537.36"))
+        assertTrue(DevicePreset.IPHONE.userAgent(real)!!.contains("iPhone"))
+        assertTrue(DevicePreset.MAC_CHROME.viewportScript()!!.contains("'width=1440'"))
+    }
+
+    @Test fun profilesSavedBeforePresetsStillLoad() {
+        val old = """{"profiles":[{"id":"1","name":"A","storageId":"p_1"}]}"""
+        val profile = kotlinx.serialization.json.Json.decodeFromString<AppData>(old).profiles.single()
+        assertEquals(DevicePreset.THIS_PHONE, profile.device)
+        assertEquals("p_1", profile.storageId)
+    }
 }

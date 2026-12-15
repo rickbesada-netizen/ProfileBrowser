@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -169,7 +173,8 @@ private fun ProfileList(
                     Column(Modifier.weight(1f)) {
                         Text(profile.name, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            profile.proxy?.let { "${it.type.label} ${it.host}:${it.port}" } ?: "No proxy",
+                            profile.device.label + " · " +
+                                (profile.proxy?.let { "${it.type.label} ${it.host}:${it.port}" } ?: "No proxy"),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -205,6 +210,7 @@ private fun EditScreen(
 ) {
     var name by remember { mutableStateOf(initial.name) }
     var startUrl by remember { mutableStateOf(initial.startUrl) }
+    var device by remember { mutableStateOf(initial.device) }
     var useProxy by remember { mutableStateOf(initial.proxy != null) }
     var type by remember { mutableStateOf(initial.proxy?.type ?: ProxyType.HTTP) }
     var host by remember { mutableStateOf(initial.proxy?.host.orEmpty()) }
@@ -224,7 +230,7 @@ private fun EditScreen(
         }
         error = if (name.isBlank()) "Enter a name" else proxy?.validationError()
         if (error == null) {
-            onSave(initial.copy(name = name.trim(), startUrl = startUrl.trim(), proxy = proxy))
+            onSave(initial.copy(name = name.trim(), startUrl = startUrl.trim(), proxy = proxy, device = device))
         }
     }
 
@@ -238,6 +244,23 @@ private fun EditScreen(
         )
         Field("Name", name, { name = it })
         Field("Start page (optional)", startUrl, { startUrl = it }, KeyboardType.Uri)
+        Text("Test as device", style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.selectableGroup()) {
+            DevicePreset.entries.forEach { option ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .selectable(device == option, role = Role.RadioButton) { device = option }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = device == option, onClick = null)
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text(option.label)
+                        Text(option.detail, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Use a proxy", Modifier.weight(1f))
             Switch(checked = useProxy, onCheckedChange = { useProxy = it })
