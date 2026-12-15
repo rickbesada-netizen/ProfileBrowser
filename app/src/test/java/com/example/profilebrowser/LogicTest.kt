@@ -92,7 +92,7 @@ class LogicTest {
         val real = "Mozilla/5.0 (Linux; Android 15; X; wv) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Version/4.0 Chrome/143.0.7000.1 Mobile Safari/537.36"
         assertNull(DevicePreset.THIS_PHONE.userAgent(real))
-        assertNull(DevicePreset.THIS_PHONE.viewportScript())
+        assertNull(DevicePreset.THIS_PHONE.pageScript())
         assertEquals(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/143.0.0.0 Safari/537.36",
@@ -100,7 +100,15 @@ class LogicTest {
         )
         assertTrue(DevicePreset.PIXEL_8.userAgent(real)!!.endsWith("Chrome/143.0.0.0 Mobile Safari/537.36"))
         assertTrue(DevicePreset.IPHONE.userAgent(real)!!.contains("iPhone"))
-        assertTrue(DevicePreset.MAC_CHROME.viewportScript()!!.contains("'width=1440'"))
+        assertTrue(DevicePreset.MAC_CHROME.pageScript()!!.contains("'width=1440'"))
+    }
+
+    @Test fun presetsAreDistinctAndOldNamesStillExist() {
+        assertEquals(DevicePreset.entries.size, DevicePreset.entries.map { it.label + it.detail }.toSet().size)
+        for (saved in listOf(
+            "THIS_PHONE", "PIXEL_8", "GALAXY_S24", "GALAXY_TAB", "IPHONE", "IPAD",
+            "WINDOWS_CHROME", "WINDOWS_EDGE", "MAC_CHROME",
+        )) DevicePreset.valueOf(saved)
     }
 
     @Test fun profilesSavedBeforePresetsStillLoad() {

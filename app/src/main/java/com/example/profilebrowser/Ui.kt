@@ -173,7 +173,7 @@ private fun ProfileList(
                     Column(Modifier.weight(1f)) {
                         Text(profile.name, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            profile.device.label + " · " +
+                            profile.device.title + " · " +
                                 (profile.proxy?.let { "${it.type.label} ${it.host}:${it.port}" } ?: "No proxy"),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
@@ -211,6 +211,7 @@ private fun EditScreen(
     var name by remember { mutableStateOf(initial.name) }
     var startUrl by remember { mutableStateOf(initial.startUrl) }
     var device by remember { mutableStateOf(initial.device) }
+    var choosingDevice by remember { mutableStateOf(false) }
     var useProxy by remember { mutableStateOf(initial.proxy != null) }
     var type by remember { mutableStateOf(initial.proxy?.type ?: ProxyType.HTTP) }
     var host by remember { mutableStateOf(initial.proxy?.host.orEmpty()) }
@@ -244,22 +245,12 @@ private fun EditScreen(
         )
         Field("Name", name, { name = it })
         Field("Start page (optional)", startUrl, { startUrl = it }, KeyboardType.Uri)
-        Text("Test as device", style = MaterialTheme.typography.titleMedium)
-        Column(Modifier.selectableGroup()) {
-            DevicePreset.entries.forEach { option ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .selectable(device == option, role = Role.RadioButton) { device = option }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = device == option, onClick = null)
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text(option.label)
-                        Text(option.detail, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Test as ${device.label}")
+                Text(device.detail, style = MaterialTheme.typography.bodySmall)
             }
+            TextButton(onClick = { choosingDevice = true }) { Text("Change device") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Use a proxy", Modifier.weight(1f))
@@ -297,6 +288,14 @@ private fun EditScreen(
         }
     }
 
+    if (choosingDevice) {
+        DevicePicker(
+            selected = device,
+            onSelect = { device = it; choosingDevice = false },
+            onDismiss = { choosingDevice = false },
+        )
+    }
+
     confirm?.let { action ->
         AlertDialog(
             onDismissRequest = { confirm = null },
@@ -311,6 +310,46 @@ private fun EditScreen(
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun DevicePicker(
+    selected: DevicePreset,
+    onSelect: (DevicePreset) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Test as device") },
+        text = {
+            LazyColumn(Modifier.selectableGroup()) {
+                DevicePreset.Group.entries.forEach { group ->
+                    item {
+                        Text(
+                            group.label,
+                            Modifier.padding(top = 12.dp, bottom = 4.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                    items(DevicePreset.entries.filter { it.group == group }) { option ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .selectable(selected == option, role = Role.RadioButton) { onSelect(option) }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selected == option, onClick = null)
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Text(option.label)
+                                Text(option.detail, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 private enum class Confirm(val title: String, val body: String, val button: String) {

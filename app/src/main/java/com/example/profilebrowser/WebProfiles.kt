@@ -39,7 +39,7 @@ object WebProfiles {
                 .build()
             WebSettingsCompat.setUserAgentMetadata(settings, hints)
         }
-        val script = device.viewportScript()
+        val script = device.pageScript()
         if (script != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(webView, script, setOf("*"))
         }

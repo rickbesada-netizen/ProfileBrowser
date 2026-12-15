@@ -53,9 +53,11 @@ Keep a backup of the keystore. Without the same key, installed copies can't be u
 ## Known limits
 
 - **One profile open at a time.** WebView's proxy setting covers the whole app.
-- **Device presets are for testing.** They change the user agent, client hints and page width.
-  `screen.width`, canvas, WebGL, fonts, language and time zone stay those of the real phone, and
-  Safari presets still run on Chromium. Sites can tell it is an Android WebView.
+- **Device presets are for testing.** They change the user agent, client hints, page width,
+  `screen` size, `devicePixelRatio`, touch points and `navigator.platform`. Canvas, WebGL, audio,
+  fonts, language and time zone stay those of the real phone, and so do CSS media queries for
+  pointer type and pixel density. Every preset runs on Chromium, including Safari and Firefox,
+  so check those browsers' rendering on a real device.
 - **Google sign-in is blocked.** Google refuses OAuth in embedded WebViews. Test those flows in
   Chrome or a Custom Tab.
 - **The proxy is not a privacy guarantee.** WebRTC may reveal the real IP address, local addresses
