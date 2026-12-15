@@ -49,7 +49,7 @@ data class FingerprintConfig(
     val deviceMemoryGb: Int = 0,
 ) {
     fun validationError(): String? = when {
-        customUserAgent.any { it == '\\r' || it == '\\n' } -> "User-Agent cannot contain line breaks"
+        customUserAgent.any { it == '\r' || it == '\n' } -> "User-Agent cannot contain line breaks"
         languageTag.isNotBlank() && java.util.Locale.forLanguageTag(languageTag).language.isBlank() -> "Enter a valid language tag, such as en-AU"
         timeZoneId.isNotBlank() && runCatching { java.time.ZoneId.of(timeZoneId) }.isFailure -> "Enter a valid time zone, such as Australia/Melbourne"
         hardwareConcurrency !in 0..128 -> "Hardware concurrency must be between 1 and 128, or blank"
