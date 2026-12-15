@@ -89,7 +89,7 @@ fun AppUi(
                         "This app needs a newer Android System WebView. Update it in the Play Store, then reopen the app.",
                         Modifier.padding(24.dp),
                     )
-                    session != null -> key(session) { BrowserScreen(session, onClose) }
+                    session != null -> key(session) { BrowserScreen(session, onClose, viewModel::save) }
                     draft != null -> key(draft.id) {
                         EditScreen(
                             initial = draft,
@@ -385,13 +385,24 @@ private fun Field(
 }
 
 @Composable
-private fun BrowserScreen(session: BrowserSession, onClose: () -> Unit) {
+private fun BrowserScreen(
+    session: BrowserSession,
+    onClose: () -> Unit,
+    onSaveProfile: (BrowserProfile) -> Unit,
+) {
     val focus = LocalFocusManager.current
     var address by remember { mutableStateOf("") }
+    var showPrivacy by remember { mutableStateOf(false) }
     LaunchedEffect(session.url) {
         address = session.url.takeUnless { it == "about:blank" }.orEmpty()
     }
-    BackHandler { if (session.canGoBack) session.webView.goBack() else onClose() }
+    BackHandler {
+        when {
+            showPrivacy -> showPrivacy = false
+            session.canGoBack -> session.webView.goBack()
+            else -> onClose()
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -402,39 +413,144 @@ private fun BrowserScreen(session: BrowserSession, onClose: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            TextButton(onClick = { session.webView.reload() }) { Text("Reload") }
+            TextButton(onClick = { showPrivacy = !showPrivacy }) {
+                Text(if (showPrivacy) "Back to page" else "Privacy")
+            }
+            if (!showPrivacy) {
+                TextButton(onClick = { session.webView.reload() }) { Text("Reload") }
+            }
             TextButton(onClick = onClose) { Text("Close") }
         }
-        OutlinedTextField(
-            value = address,
-            onValueChange = { address = it },
-            placeholder = { Text("Search or enter address") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = {
-                focus.clearFocus()
-                session.load(address)
-            }),
-        )
-        if (session.progress < 100) {
-            LinearProgressIndicator(
-                progress = { session.progress / 100f },
-                modifier = Modifier.fillMaxWidth(),
+
+        if (showPrivacy) {
+            PrivacyDashboard(
+                session = session,
+                onPrivacyChange = { blockTrackers, blockCookies ->
+                    session.updatePrivacySettings(blockTrackers, blockCookies)
+                    onSaveProfile(
+                        session.profile.copy(
+                            blockTrackers = blockTrackers,
+                            blockThirdPartyCookies = blockCookies,
+                        )
+                    )
+                },
+            )
+        } else {
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it },
+                placeholder = { Text("Search or enter address") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = {
+                    focus.clearFocus()
+                    session.load(address)
+                }),
+            )
+            if (session.progress < 100) {
+                LinearProgressIndicator(
+                    progress = { session.progress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            AndroidView(
+                factory = {
+                    session.detach()
+                    session.webView
+                },
+                modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }
-        AndroidView(
-            factory = {
-                session.detach() // it may still be attached from before the app was locked
-                session.webView
-            },
-            modifier = Modifier.fillMaxWidth().weight(1f),
-        )
     }
 
     session.authRequest?.let { request -> key(request) { AuthDialog(session, request) } }
 }
 
+@Composable
+private fun PrivacyDashboard(
+    session: BrowserSession,
+    onPrivacyChange: (Boolean, Boolean) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text("Privacy dashboard", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Protection activity for ${session.profile.name}",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Blocked tracker requests", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    session.blockedRequestCount.toString(),
+                    style = MaterialTheme.typography.headlineLarge,
+                )
+                Text(
+                    "Requests blocked during this browsing session",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Profile protections", style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Block known trackers")
+                        Text(
+                            "Blocks requests to the browser's built-in advertising and analytics host list.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(
+                        checked = session.blockTrackers,
+                        onCheckedChange = {
+                            onPrivacyChange(it, session.blockThirdPartyCookies)
+                        },
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Block third-party cookies")
+                        Text(
+                            "Prevents this WebView profile from accepting third-party cookies.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(
+                        checked = session.blockThirdPartyCookies,
+                        onCheckedChange = {
+                            onPrivacyChange(session.blockTrackers, it)
+                        },
+                    )
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Blocked tracker domains", style = MaterialTheme.typography.titleMedium)
+                if (session.blockedHosts.isEmpty()) {
+                    Text(
+                        "No tracker requests have been blocked in this session yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    session.blockedHosts.forEach { host ->
+                        Text(host, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+        Text(
+            "These controls reduce some tracking. Android WebView does not provide complete fingerprint isolation or anonymity.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
 @Composable
 private fun AuthDialog(session: BrowserSession, request: BrowserSession.AuthRequest) {
     var username by remember { mutableStateOf("") }

@@ -117,4 +117,34 @@ class LogicTest {
         assertEquals(DevicePreset.THIS_PHONE, profile.device)
         assertEquals("p_1", profile.storageId)
     }
+
+    @Test fun privacyProtectionsDefaultToEnabledAndCanBeChangedPerProfile() {
+        val profile = BrowserProfile(name = "Private")
+        assertTrue(profile.blockTrackers)
+        assertTrue(profile.blockThirdPartyCookies)
+        val relaxed = profile.copy(blockTrackers = false, blockThirdPartyCookies = false)
+        assertTrue(!relaxed.blockTrackers)
+        assertTrue(!relaxed.blockThirdPartyCookies)
+    }
+
+    @Test fun olderSavedProfilesKeepPrivacyProtectionDefaults() {
+        val old = """{"profiles":[{"id":"1","name":"A","storageId":"p_1"}]}"""
+        val profile = kotlinx.serialization.json.Json.decodeFromString<AppData>(old).profiles.single()
+        assertTrue(profile.blockTrackers)
+        assertTrue(profile.blockThirdPartyCookies)
+    }
+
+    @Test fun trackerProtectionBlocksKnownTrackerHosts() {
+        assertTrue(TrackerProtection.shouldBlock("https://www.google-analytics.com/collect?v=1"))
+        assertTrue(TrackerProtection.shouldBlock("https://connect.facebook.net/en_US/fbevents.js"))
+        assertTrue(TrackerProtection.shouldBlock("https://sub.hotjar.com/script.js"))
+    }
+
+    @Test fun trackerProtectionDoesNotBlockLookalikeOrOrdinaryHosts() {
+        assertTrue(!TrackerProtection.shouldBlock("https://example.com/page"))
+        assertTrue(!TrackerProtection.shouldBlock("https://notgoogle-analytics.com/collect"))
+        assertTrue(!TrackerProtection.shouldBlock("https://google-analytics.com.example.org/collect"))
+        assertTrue(!TrackerProtection.shouldBlock("not a url"))
+    }
+
 }

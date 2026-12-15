@@ -5,12 +5,14 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.getValue
@@ -41,6 +43,14 @@ class BrowserSession(
         private set
     var authRequest by mutableStateOf<AuthRequest?>(null)
         private set
+    var blockTrackers by mutableStateOf(profile.blockTrackers)
+        private set
+    var blockThirdPartyCookies by mutableStateOf(profile.blockThirdPartyCookies)
+        private set
+    var blockedRequestCount by mutableIntStateOf(0)
+        private set
+    var blockedHosts by mutableStateOf<List<String>>(emptyList())
+        private set
 
     init {
         webProfile = WebProfiles.attach(webView, profile.storageId)
@@ -53,7 +63,13 @@ class BrowserSession(
             displayZoomControls = false
             allowFileAccess = false
             allowContentAccess = false
+            // Refuse insecure HTTP subresources inside otherwise secure HTTPS pages.
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // Use Android WebView's built-in Safe Browsing checks for known dangerous sites.
+            safeBrowsingEnabled = true
         }
+        // Third-party cookies are disabled by default and can be changed per profile.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !blockThirdPartyCookies)
         WebProfiles.applyDevice(webView, profile.device)
         webView.webViewClient = Client()
         webView.webChromeClient = Chrome()
@@ -64,6 +80,13 @@ class BrowserSession(
     }
 
     fun load(input: String) = webView.loadUrl(UrlInput.toUrl(input))
+
+    /** Apply privacy controls immediately to this active profile. */
+    fun updatePrivacySettings(trackers: Boolean, thirdPartyCookies: Boolean) {
+        blockTrackers = trackers
+        blockThirdPartyCookies = thirdPartyCookies
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !thirdPartyCookies)
+    }
 
     fun answerAuth(username: String, password: String) {
         authRequest?.handler?.proceed(username, password)
@@ -95,6 +118,22 @@ class BrowserSession(
     }
 
     private inner class Client : WebViewClient() {
+        override fun shouldInterceptRequest(
+            view: WebView,
+            request: WebResourceRequest,
+        ): WebResourceResponse? {
+            val requestedUrl = request.url.toString()
+            if (blockTrackers && TrackerProtection.shouldBlock(requestedUrl)) {
+                blockedRequestCount += 1
+                val host = TrackerProtection.host(requestedUrl)
+                if (host != null && host !in blockedHosts) {
+                    blockedHosts = (blockedHosts + host).takeLast(12)
+                }
+                return TrackerProtection.blockedResponse()
+            }
+            return super.shouldInterceptRequest(view, request)
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val target = request.url.toString()
             if (UrlInput.isWeb(target) || target == "about:blank") return false

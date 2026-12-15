@@ -45,6 +45,10 @@ data class BrowserProfile(
     val device: DevicePreset = DevicePreset.THIS_PHONE,
     /** Name of the WebView profile holding this profile's cookies, storage and cache. */
     val storageId: String = newStorageId(),
+    /** Block known advertising and analytics hosts for this profile. */
+    val blockTrackers: Boolean = true,
+    /** Reject third-party cookies in this profile's WebView. */
+    val blockThirdPartyCookies: Boolean = true,
 )
 
 fun newStorageId(): String = "p_" + UUID.randomUUID().toString().replace("-", "")
