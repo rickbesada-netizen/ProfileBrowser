@@ -142,7 +142,7 @@ class LogicTest {
         assertNotNull(FingerprintConfig(timeZoneId = "Mars/Olympus").validationError())
         assertNotNull(FingerprintConfig(hardwareConcurrency = 129).validationError())
         assertNotNull(FingerprintConfig(deviceMemoryGb = 65).validationError())
-        assertNotNull(FingerprintConfig(customUserAgent = "UA\\r\\nInjected: yes").validationError())
+        assertNotNull(FingerprintConfig(customUserAgent = "UA\r\nInjected: yes").validationError())
     }
 
     @Test fun fingerprintSettingsAreSavedPerProfileAndOldProfilesStillLoad() {
