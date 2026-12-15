@@ -37,11 +37,12 @@ object TrackerProtection {
         "px.ads.linkedin.com"
     )
 
-    fun shouldBlock(url: String): Boolean {
-        val host = runCatching {
-            java.net.URI(url).host?.lowercase(Locale.ROOT)?.trimEnd('.')
-        }.getOrNull() ?: return false
+    fun host(url: String): String? = runCatching {
+        java.net.URI(url).host?.lowercase(Locale.ROOT)?.trimEnd('.')
+    }.getOrNull()
 
+    fun shouldBlock(url: String): Boolean {
+        val host = host(url) ?: return false
         return blockedHosts.any { blocked ->
             host == blocked || host.endsWith(".$blocked")
         }
