@@ -5,12 +5,14 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.getValue
@@ -54,6 +56,8 @@ class BrowserSession(
             allowFileAccess = false
             allowContentAccess = false
         }
+        // Third-party cookies are not needed for ordinary browsing and enable cross-site tracking.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
         WebProfiles.applyDevice(webView, profile.device)
         webView.webViewClient = Client()
         webView.webChromeClient = Chrome()
@@ -95,6 +99,17 @@ class BrowserSession(
     }
 
     private inner class Client : WebViewClient() {
+        override fun shouldInterceptRequest(
+            view: WebView,
+            request: WebResourceRequest,
+        ): WebResourceResponse? {
+            return if (TrackerProtection.shouldBlock(request.url.toString())) {
+                TrackerProtection.blockedResponse()
+            } else {
+                super.shouldInterceptRequest(view, request)
+            }
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val target = request.url.toString()
             if (UrlInput.isWeb(target) || target == "about:blank") return false
