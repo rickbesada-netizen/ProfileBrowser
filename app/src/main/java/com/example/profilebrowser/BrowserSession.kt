@@ -55,6 +55,10 @@ class BrowserSession(
             displayZoomControls = false
             allowFileAccess = false
             allowContentAccess = false
+            // Refuse insecure HTTP subresources inside otherwise secure HTTPS pages.
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // Use Android WebView's built-in Safe Browsing checks for known dangerous sites.
+            safeBrowsingEnabled = true
         }
         // Third-party cookies are not needed for ordinary browsing and enable cross-site tracking.
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
