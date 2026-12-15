@@ -522,6 +522,7 @@ private fun BrowserScreen(
     var address by remember { mutableStateOf("") }
     var showPrivacy by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
+    var savedProfile by remember(session) { mutableStateOf(session.profile) }
     var bookmarks by remember(session) { mutableStateOf(session.profile.bookmarks) }
     LaunchedEffect(session.url) {
         address = session.url.takeUnless { it == "about:blank" }.orEmpty()
@@ -555,7 +556,8 @@ private fun BrowserScreen(
                             val title = session.webView.title?.takeIf { it.isNotBlank() } ?: currentUrl
                             val item = Bookmark(title, currentUrl)
                             bookmarks = (listOf(item) + bookmarks.filterNot { it.url == currentUrl }).take(100)
-                            onSaveProfile(session.profile.copy(bookmarks = bookmarks))
+                            savedProfile = savedProfile.copy(bookmarks = bookmarks)
+                            onSaveProfile(savedProfile)
                         }
                     },
                     enabled = session.url.isNotBlank() && session.url != "about:blank",
@@ -599,11 +601,11 @@ private fun BrowserScreen(
                 onPrivacyChange = { blockTrackers, blockCookies ->
                     session.updatePrivacySettings(blockTrackers, blockCookies)
                     onSaveProfile(
-                        session.profile.copy(
+                        savedProfile.copy(
                             blockTrackers = blockTrackers,
                             blockThirdPartyCookies = blockCookies,
                         )
-                    )
+                    ).also { savedProfile = it }
                 },
             )
         } else {
