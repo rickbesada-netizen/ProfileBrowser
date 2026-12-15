@@ -106,7 +106,7 @@ class BrowserSession(
             return
         }
         val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-            .replace(Regex("[\\\\/:*?\\\"<>|\\\\p{Cntrl}]"), "_")
+            .replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")
             .take(120)
             .ifBlank { "download" }
         val request = DownloadManager.Request(uri)
