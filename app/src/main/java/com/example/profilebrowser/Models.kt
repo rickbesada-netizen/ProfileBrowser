@@ -62,6 +62,9 @@ data class FingerprintConfig(
 data class Bookmark(val title: String, val url: String)
 
 @Serializable
+data class HistoryEntry(val url: String, val visitedAt: Long)
+
+@Serializable
 data class BrowserProfile(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -77,6 +80,8 @@ data class BrowserProfile(
     val blockThirdPartyCookies: Boolean = true,
     /** Bookmarks belong to this profile and are kept with its encrypted settings. */
     val bookmarks: List<Bookmark> = emptyList(),
+    /** Recent visits are kept separately for each profile. */
+    val history: List<HistoryEntry> = emptyList(),
 )
 
 fun newStorageId(): String = "p_" + UUID.randomUUID().toString().replace("-", "")

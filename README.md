@@ -74,7 +74,7 @@ Keep a backup of the keystore. Without the same key, installed copies can't be u
   can skip the proxy, and a closed profile's service worker could briefly outlive it.
 - **SOCKS5 logins don't work** in WebView. Use an HTTP proxy for those.
 - **Deleted data is erased on the next cold start** if the profile was used in the current run.
-- Profile-specific bookmarks are now available alongside back/forward navigation and refresh. Browsing history, downloads, multiple tabs, camera, microphone and location are not built yet.
+- Profile-specific bookmarks and browsing history are available alongside back/forward navigation and refresh. History is kept separately per profile and can be cleared from the History menu. Downloads, multiple tabs, camera, microphone and location are not built yet.
 - Plain `http://` is allowed so staging and LAN servers work.
 
 ## Before release

@@ -522,8 +522,20 @@ private fun BrowserScreen(
     var address by remember { mutableStateOf("") }
     var showPrivacy by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
     var savedProfile by remember(session) { mutableStateOf(session.profile) }
     var bookmarks by remember(session) { mutableStateOf(session.profile.bookmarks) }
+    var history by remember(session) { mutableStateOf(session.profile.history) }
+    LaunchedEffect(session.url) {
+        val currentUrl = session.url
+        if (currentUrl.startsWith("https://") || currentUrl.startsWith("http://")) {
+            val updated = (listOf(HistoryEntry(currentUrl, System.currentTimeMillis())) +
+                history.filterNot { it.url == currentUrl }).take(100)
+            history = updated
+            savedProfile = savedProfile.copy(history = updated)
+            onSaveProfile(savedProfile)
+        }
+    }
     LaunchedEffect(session.url) {
         address = session.url.takeUnless { it == "about:blank" }.orEmpty()
     }
@@ -531,6 +543,7 @@ private fun BrowserScreen(
         when {
             showPrivacy -> showPrivacy = false
             showBookmarks -> showBookmarks = false
+            showHistory -> showHistory = false
             session.canGoBack -> session.webView.goBack()
             else -> onClose()
         }
@@ -579,6 +592,30 @@ private fun BrowserScreen(
                                     onClick = { showBookmarks = false; session.load(bookmark.url) },
                                 )
                             }
+                        }
+                    }
+                }
+                Box {
+                    TextButton(onClick = { showHistory = true }) { Text("History ${history.size}") }
+                    DropdownMenu(expanded = showHistory, onDismissRequest = { showHistory = false }) {
+                        if (history.isEmpty()) {
+                            DropdownMenuItem(text = { Text("No history yet") }, onClick = { showHistory = false }, enabled = false)
+                        } else {
+                            history.forEach { entry ->
+                                DropdownMenuItem(
+                                    text = { Text(entry.url, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    onClick = { showHistory = false; session.load(entry.url) },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Clear history") },
+                                onClick = {
+                                    history = emptyList()
+                                    savedProfile = savedProfile.copy(history = emptyList())
+                                    onSaveProfile(savedProfile)
+                                    showHistory = false
+                                },
+                            )
                         }
                     }
                 }

@@ -129,6 +129,18 @@ class LogicTest {
         assertTrue(BrowserProfile(name = "B").bookmarks.isEmpty())
     }
 
+    @Test fun historyIsSavedPerProfileAndOldProfilesStillLoad() {
+        val visit = HistoryEntry("https://example.com", 1234L)
+        val profile = BrowserProfile(name = "A", history = listOf(visit))
+        val decoded = kotlinx.serialization.json.Json.decodeFromString<AppData>(
+            kotlinx.serialization.json.Json.encodeToString(AppData().upsert(profile))
+        )
+        assertEquals(listOf(visit), decoded.profiles.single().history)
+        assertTrue(BrowserProfile(name = "B").history.isEmpty())
+        val old = """{"profiles":[{"id":"1","name":"A","storageId":"p_1"}]}"""
+        assertTrue(kotlinx.serialization.json.Json.decodeFromString<AppData>(old).profiles.single().history.isEmpty())
+    }
+
     @Test fun privacyProtectionsDefaultToEnabledAndCanBeChangedPerProfile() {
         val profile = BrowserProfile(name = "Private")
         assertTrue(profile.blockTrackers)
