@@ -523,6 +523,7 @@ private fun BrowserScreen(
     var showPrivacy by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showSuggestions by remember { mutableStateOf(false) }
     var savedProfile by remember(session) { mutableStateOf(session.profile) }
     var bookmarks by remember(session) { mutableStateOf(session.profile.bookmarks) }
     var history by remember(session) { mutableStateOf(session.profile.history) }
@@ -645,18 +646,41 @@ private fun BrowserScreen(
                 },
             )
         } else {
-            OutlinedTextField(
-                value = address,
-                onValueChange = { address = it },
-                placeholder = { Text("Search or enter address") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = {
-                    focus.clearFocus()
-                    session.load(address)
-                }),
-            )
+            val suggestions = (history.map { it.url } + bookmarks.map { it.url })
+                .distinct()
+                .filter { address.isBlank() || it.contains(address, ignoreCase = true) }
+                .take(6)
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it; showSuggestions = true },
+                    placeholder = { Text("Search or enter address") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = {
+                        focus.clearFocus()
+                        showSuggestions = false
+                        session.load(address)
+                    }),
+                )
+                DropdownMenu(
+                    expanded = showSuggestions && suggestions.isNotEmpty(),
+                    onDismissRequest = { showSuggestions = false },
+                ) {
+                    suggestions.forEach { suggestion ->
+                        DropdownMenuItem(
+                            text = { Text(suggestion, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            onClick = {
+                                address = suggestion
+                                showSuggestions = false
+                                focus.clearFocus()
+                                session.load(suggestion)
+                            },
+                        )
+                    }
+                }
+            }
             if (session.progress < 100) {
                 LinearProgressIndicator(
                     progress = { session.progress / 100f },
