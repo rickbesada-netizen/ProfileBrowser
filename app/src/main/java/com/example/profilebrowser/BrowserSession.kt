@@ -1,9 +1,11 @@
 package com.example.profilebrowser
 
 import android.annotation.SuppressLint
+import android.app.DownloadManager
 import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Environment
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.HttpAuthHandler
@@ -15,6 +17,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.URLUtil
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +27,7 @@ import androidx.webkit.Profile
 /** One open profile: its WebView plus the state that the toolbar shows. */
 @SuppressLint("SetJavaScriptEnabled")
 class BrowserSession(
-    activity: Activity,
+    private val activity: Activity,
     val profile: BrowserProfile,
     private val pickFiles: (WebChromeClient.FileChooserParams, ValueCallback<Array<Uri>>) -> Boolean,
     private val onMessage: (String) -> Unit,
@@ -75,13 +78,51 @@ class BrowserSession(
         WebProfiles.applyDevice(webView, profile.device, profile.fingerprint)
         webView.webViewClient = Client()
         webView.webChromeClient = Chrome()
-        webView.setDownloadListener { _, _, _, _, _ ->
-            onMessage("Downloads aren't supported yet")
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            startDownload(url, userAgent, contentDisposition, mimeType)
         }
         load(profile.startUrl)
     }
 
     fun load(input: String) = webView.loadUrl(UrlInput.toUrl(input))
+
+    /**
+     * DownloadManager does not inherit WebView's per-app proxy configuration. Downloads are
+     * therefore deliberately refused for proxied profiles rather than silently leaking direct.
+     */
+    private fun startDownload(
+        url: String,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimeType: String?,
+    ) {
+        val uri = runCatching { Uri.parse(url) }.getOrNull()
+        if (uri?.scheme !in listOf("http", "https")) {
+            onMessage("This download link type isn't supported")
+            return
+        }
+        if (profile.proxy != null) {
+            onMessage("Downloads are disabled for proxy profiles to prevent bypassing your proxy")
+            return
+        }
+        val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+            .replace(Regex("[\\\\/:*?\\\"<>|\\\\p{Cntrl}]"), "_")
+            .take(120)
+            .ifBlank { "download" }
+        val request = DownloadManager.Request(uri)
+            .setTitle(fileName)
+            .setDescription("Downloading with Profile Browser")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+        mimeType?.takeIf { it.isNotBlank() }?.let(request::setMimeType)
+        userAgent?.takeIf { it.isNotBlank() }?.let { request.addRequestHeader("User-Agent", it) }
+        CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() }?.let {
+            request.addRequestHeader("Cookie", it)
+        }
+        runCatching { activity.getSystemService(DownloadManager::class.java).enqueue(request) }
+            .onSuccess { onMessage("Download started: $fileName") }
+            .onFailure { onMessage("Couldn't start download: ${it.message ?: "unknown error"}") }
+    }
 
     /** Apply privacy controls immediately to this active profile. */
     fun updatePrivacySettings(trackers: Boolean, thirdPartyCookies: Boolean) {
