@@ -70,7 +70,7 @@ class BrowserSession(
         }
         // Third-party cookies are disabled by default and can be changed per profile.
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !blockThirdPartyCookies)
-        WebProfiles.applyDevice(webView, profile.device)
+        WebProfiles.applyDevice(webView, profile.device, profile.fingerprint)
         webView.webViewClient = Client()
         webView.webChromeClient = Chrome()
         webView.setDownloadListener { _, _, _, _, _ ->
