@@ -545,7 +545,15 @@ private fun BrowserScreen(
                 Text(if (showPrivacy) "Back to page" else "Privacy")
             }
             if (!showPrivacy) {
-                TextButton(onClick = { session.webView.reload() }) { Text("Reload") }
+                TextButton(
+                    onClick = { session.webView.goBack() },
+                    enabled = session.canGoBack,
+                ) { Text("Back") }
+                TextButton(
+                    onClick = { session.webView.goForward() },
+                    enabled = session.canGoForward,
+                ) { Text("Forward") }
+                TextButton(onClick = { session.webView.reload() }) { Text("Refresh") }
             }
             TextButton(onClick = onClose) { Text("Close") }
         }

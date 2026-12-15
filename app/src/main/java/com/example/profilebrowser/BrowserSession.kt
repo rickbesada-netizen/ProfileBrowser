@@ -41,6 +41,8 @@ class BrowserSession(
         private set
     var canGoBack by mutableStateOf(false)
         private set
+    var canGoForward by mutableStateOf(false)
+        private set
     var authRequest by mutableStateOf<AuthRequest?>(null)
         private set
     var blockTrackers by mutableStateOf(profile.blockTrackers)
@@ -149,6 +151,7 @@ class BrowserSession(
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             this@BrowserSession.url = url
             canGoBack = view.canGoBack()
+            canGoForward = view.canGoForward()
         }
 
         override fun onReceivedError(
@@ -187,6 +190,7 @@ class BrowserSession(
         override fun onProgressChanged(view: WebView, newProgress: Int) {
             progress = newProgress
             canGoBack = view.canGoBack()
+            canGoForward = view.canGoForward()
         }
 
         override fun onShowFileChooser(
