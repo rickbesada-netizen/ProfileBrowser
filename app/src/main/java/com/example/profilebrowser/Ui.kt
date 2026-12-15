@@ -600,12 +600,11 @@ private fun BrowserScreen(
                 session = session,
                 onPrivacyChange = { blockTrackers, blockCookies ->
                     session.updatePrivacySettings(blockTrackers, blockCookies)
-                    onSaveProfile(
-                        savedProfile.copy(
-                            blockTrackers = blockTrackers,
-                            blockThirdPartyCookies = blockCookies,
-                        )
-                    ).also { savedProfile = it }
+                    savedProfile = savedProfile.copy(
+                        blockTrackers = blockTrackers,
+                        blockThirdPartyCookies = blockCookies,
+                    )
+                    onSaveProfile(savedProfile)
                 },
             )
         } else {
