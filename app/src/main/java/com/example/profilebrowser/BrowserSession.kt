@@ -43,6 +43,14 @@ class BrowserSession(
         private set
     var authRequest by mutableStateOf<AuthRequest?>(null)
         private set
+    var blockTrackers by mutableStateOf(profile.blockTrackers)
+        private set
+    var blockThirdPartyCookies by mutableStateOf(profile.blockThirdPartyCookies)
+        private set
+    var blockedRequestCount by mutableIntStateOf(0)
+        private set
+    var blockedHosts by mutableStateOf<List<String>>(emptyList())
+        private set
 
     init {
         webProfile = WebProfiles.attach(webView, profile.storageId)
@@ -60,8 +68,8 @@ class BrowserSession(
             // Use Android WebView's built-in Safe Browsing checks for known dangerous sites.
             safeBrowsingEnabled = true
         }
-        // Third-party cookies are not needed for ordinary browsing and enable cross-site tracking.
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
+        // Third-party cookies are disabled by default and can be changed per profile.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !blockThirdPartyCookies)
         WebProfiles.applyDevice(webView, profile.device)
         webView.webViewClient = Client()
         webView.webChromeClient = Chrome()
@@ -72,6 +80,13 @@ class BrowserSession(
     }
 
     fun load(input: String) = webView.loadUrl(UrlInput.toUrl(input))
+
+    /** Apply privacy controls immediately to this active profile. */
+    fun updatePrivacySettings(trackers: Boolean, thirdPartyCookies: Boolean) {
+        blockTrackers = trackers
+        blockThirdPartyCookies = thirdPartyCookies
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !thirdPartyCookies)
+    }
 
     fun answerAuth(username: String, password: String) {
         authRequest?.handler?.proceed(username, password)
@@ -107,11 +122,16 @@ class BrowserSession(
             view: WebView,
             request: WebResourceRequest,
         ): WebResourceResponse? {
-            return if (TrackerProtection.shouldBlock(request.url.toString())) {
-                TrackerProtection.blockedResponse()
-            } else {
-                super.shouldInterceptRequest(view, request)
+            val requestedUrl = request.url.toString()
+            if (blockTrackers && TrackerProtection.shouldBlock(requestedUrl)) {
+                blockedRequestCount += 1
+                val host = TrackerProtection.host(requestedUrl)
+                if (host != null && host !in blockedHosts) {
+                    blockedHosts = (blockedHosts + host).takeLast(12)
+                }
+                return TrackerProtection.blockedResponse()
             }
+            return super.shouldInterceptRequest(view, request)
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
