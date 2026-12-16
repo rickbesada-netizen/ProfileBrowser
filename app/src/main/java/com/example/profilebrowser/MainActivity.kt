@@ -101,6 +101,7 @@ class MainActivity : FragmentActivity() {
         val old = session
         session = null
         old?.close()
+        if (old?.profile?.incognito == true) viewModel.delete(old.profile.id)
     }
 
     private fun toggleLock(enabled: Boolean) {
