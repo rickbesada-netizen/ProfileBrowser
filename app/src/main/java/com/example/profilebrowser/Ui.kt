@@ -529,6 +529,17 @@ private fun BrowserScreen(
     var savedProfile by remember(session) { mutableStateOf(session.profile) }
     var bookmarks by remember(session) { mutableStateOf(session.profile.bookmarks) }
     var history by remember(session) { mutableStateOf(session.profile.history) }
+    var recordedBlockedCount by remember(session) { mutableStateOf(0) }
+    LaunchedEffect(session.blockedRequestCount, session.blockedHosts) {
+        val newBlocks = (session.blockedRequestCount - recordedBlockedCount).coerceAtLeast(0)
+        val newHosts = session.blockedHosts.filterNot { it in savedProfile.blockedTrackerHosts }
+        if (newBlocks > 0 || newHosts.isNotEmpty()) {
+            val updated = savedProfile.recordTrackerBlocks(newBlocks, newHosts)
+            savedProfile = updated
+            onSaveProfile(updated)
+        }
+        recordedBlockedCount = session.blockedRequestCount
+    }
     LaunchedEffect(session.activeTabId, session.url) {
         val currentUrl = session.url
         if (currentUrl.startsWith("https://") || currentUrl.startsWith("http://")) {
@@ -665,6 +676,7 @@ private fun BrowserScreen(
         if (showPrivacy) {
             PrivacyDashboard(
                 session = session,
+                profile = savedProfile,
                 onPrivacyChange = { blockTrackers, blockCookies ->
                     session.updatePrivacySettings(blockTrackers, blockCookies)
                     savedProfile = savedProfile.copy(
@@ -759,6 +771,7 @@ private fun BrowserScreen(
 @Composable
 private fun PrivacyDashboard(
     session: BrowserSession,
+    profile: BrowserProfile,
     onPrivacyChange: (Boolean, Boolean) -> Unit,
     onClearData: () -> Unit,
 ) {
@@ -780,6 +793,23 @@ private fun PrivacyDashboard(
                 )
                 Text(
                     "Requests blocked during this browsing session",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Lifetime protection report", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    profile.blockedTrackerRequests.toString(),
+                    style = MaterialTheme.typography.headlineLarge,
+                )
+                Text(
+                    "Known tracker requests blocked across all sessions for this profile",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "${profile.blockedTrackerHosts.size} unique tracker domains recorded",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -822,13 +852,15 @@ private fun PrivacyDashboard(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Blocked tracker domains", style = MaterialTheme.typography.titleMedium)
-                if (session.blockedHosts.isEmpty()) {
+                val recordedHosts = (profile.blockedTrackerHosts + session.blockedHosts)
+                    .distinct().takeLast(20)
+                if (recordedHosts.isEmpty()) {
                     Text(
-                        "No tracker requests have been blocked in this session yet.",
+                        "No tracker domains have been recorded for this profile yet.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
-                    session.blockedHosts.forEach { host ->
+                    recordedHosts.forEach { host ->
                         Text(host, style = MaterialTheme.typography.bodyMedium)
                     }
                 }

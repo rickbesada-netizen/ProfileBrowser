@@ -82,7 +82,22 @@ data class BrowserProfile(
     val bookmarks: List<Bookmark> = emptyList(),
     /** Recent visits are kept separately for each profile. */
     val history: List<HistoryEntry> = emptyList(),
+    /** Lifetime tracker-block count and observed hosts, stored separately for each profile. */
+    val blockedTrackerRequests: Long = 0,
+    val blockedTrackerHosts: List<String> = emptyList(),
 )
+
+fun BrowserProfile.recordTrackerBlocks(requestCount: Int, hosts: List<String>): BrowserProfile {
+    val safeCount = requestCount.coerceAtLeast(0)
+    val mergedHosts = (blockedTrackerHosts + hosts.map { it.lowercase().trim().trimEnd('.') })
+        .filter { it.isNotBlank() }
+        .distinct()
+        .takeLast(20)
+    return copy(
+        blockedTrackerRequests = blockedTrackerRequests + safeCount,
+        blockedTrackerHosts = mergedHosts,
+    )
+}
 
 fun newStorageId(): String = "p_" + UUID.randomUUID().toString().replace("-", "")
 

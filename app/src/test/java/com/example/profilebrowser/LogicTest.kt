@@ -183,6 +183,22 @@ class LogicTest {
         assertEquals(FingerprintConfig(), decoded.fingerprint)
     }
 
+    @Test fun trackerReportsAccumulatePerProfileAndKeepUniqueHosts() {
+        val profile = BrowserProfile(name = "A")
+            .recordTrackerBlocks(3, listOf("Tracker.Example", "ads.example"))
+            .recordTrackerBlocks(2, listOf("tracker.example", "pixel.example"))
+        assertEquals(5L, profile.blockedTrackerRequests)
+        assertEquals(listOf("tracker.example", "ads.example", "pixel.example"), profile.blockedTrackerHosts)
+        assertEquals(0L, BrowserProfile(name = "B").blockedTrackerRequests)
+    }
+
+    @Test fun oldProfilesLoadWithEmptyTrackerReports() {
+        val old = """{"profiles":[{"id":"1","name":"A","storageId":"p_1"}]}"""
+        val profile = kotlinx.serialization.json.Json.decodeFromString<AppData>(old).profiles.single()
+        assertEquals(0L, profile.blockedTrackerRequests)
+        assertTrue(profile.blockedTrackerHosts.isEmpty())
+    }
+
     @Test fun trackerProtectionBlocksKnownTrackerHosts() {
         assertTrue(TrackerProtection.shouldBlock("https://www.google-analytics.com/collect?v=1"))
         assertTrue(TrackerProtection.shouldBlock("https://connect.facebook.net/en_US/fbevents.js"))
