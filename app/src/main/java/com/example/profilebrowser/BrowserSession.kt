@@ -458,7 +458,7 @@ class BrowserSession(
             request: WebResourceRequest,
         ): WebResourceResponse? {
             val requestedUrl = request.url.toString()
-            if (blockTrackers && TrackerProtection.shouldBlock(requestedUrl)) {
+            if (blockTrackers && TrackerProtection.shouldBlock(requestedUrl, profile.customBlockedDomains, profile.customAllowedDomains)) {
                 blockedRequestCount += 1
                 val host = TrackerProtection.host(requestedUrl)
                 if (host != null && host !in blockedHosts) {
