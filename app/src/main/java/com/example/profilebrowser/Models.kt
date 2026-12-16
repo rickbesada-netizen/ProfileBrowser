@@ -103,6 +103,19 @@ data class SitePermissionRule(
 @Serializable
 data class Bookmark(val title: String, val url: String)
 
+/** A saved set of tabs for one profile. Website cookies and login state stay in WebView storage. */
+@Serializable
+data class SavedBrowserTab(val title: String, val url: String)
+
+@Serializable
+data class SavedBrowserSession(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val tabs: List<SavedBrowserTab>,
+    val activeTabIndex: Int = 0,
+    val savedAt: Long = System.currentTimeMillis(),
+)
+
 @Serializable
 data class HistoryEntry(val url: String, val visitedAt: Long)
 
@@ -126,6 +139,8 @@ data class BrowserProfile(
     val bookmarks: List<Bookmark> = emptyList(),
     /** Recent visits are kept separately for each profile. */
     val history: List<HistoryEntry> = emptyList(),
+    /** Saved tab collections are private to this profile and included in encrypted backups. */
+    val savedSessions: List<SavedBrowserSession> = emptyList(),
     /** Lifetime tracker-block count and observed hosts, stored separately for each profile. */
     val blockedTrackerRequests: Long = 0,
     val blockedTrackerHosts: List<String> = emptyList(),
@@ -188,6 +203,7 @@ data class AppData(
             storageId = newStorageId(),
             bookmarks = emptyList(),
             history = emptyList(),
+            savedSessions = emptyList(),
             blockedTrackerRequests = 0,
             blockedTrackerHosts = emptyList(),
             fingerprintSnapshot = emptyList(),

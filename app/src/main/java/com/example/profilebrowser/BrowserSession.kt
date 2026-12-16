@@ -260,6 +260,28 @@ class BrowserSession(
         }
     }
 
+    /** Replaces the current tab set with a saved collection, retaining this profile's WebView storage. */
+    fun restoreTabs(saved: SavedBrowserSession) {
+        val safeTabs = saved.tabs
+            .filter { it.url.isBlank() || it.url.startsWith("https://", true) || it.url.startsWith("http://", true) }
+            .take(30)
+            .ifEmpty { listOf(SavedBrowserTab("New tab", "")) }
+        cancelAuth()
+        tabs.forEach { tab ->
+            tab.webView.stopLoading()
+            (tab.webView.parent as? ViewGroup)?.removeView(tab.webView)
+            tab.webView.destroy()
+        }
+        val restored = safeTabs.map { savedTab ->
+            createTab().also { tab ->
+                if (savedTab.url.isNotBlank()) tab.webView.loadUrl(savedTab.url)
+            }
+        }
+        tabs = restored
+        activeTabId = restored[saved.activeTabIndex.coerceIn(0, restored.lastIndex)].id
+    }
+
+
     fun closeActiveTab(onLastTab: () -> Unit) {
         if (tabs.size <= 1) {
             onLastTab()

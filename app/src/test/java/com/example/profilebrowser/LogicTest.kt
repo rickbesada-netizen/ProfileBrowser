@@ -387,4 +387,38 @@ class LogicTest {
         assertEquals("General", kotlinx.serialization.json.Json.decodeFromString<AppData>(old).profiles.single().profileGroup)
     }
 
+    @Test fun savedBrowsingSessionsPersistInProfilesAndEncryptedBackups() {
+        val saved = SavedBrowserSession(
+            name = "Work research",
+            tabs = listOf(
+                SavedBrowserTab("Mail", "https://mail.example"),
+                SavedBrowserTab("Docs", "https://docs.example"),
+            ),
+            activeTabIndex = 1,
+            savedAt = 456L,
+        )
+        val profile = BrowserProfile(name = "Work", savedSessions = listOf(saved))
+        val decoded = kotlinx.serialization.json.Json.decodeFromString<AppData>(
+            kotlinx.serialization.json.Json.encodeToString(AppData().upsert(profile))
+        ).profiles.single()
+        assertEquals(listOf(saved), decoded.savedSessions)
+        val restored = ProfileBackup.import(
+            ProfileBackup.export(AppData().upsert(profile), "session-password".toCharArray(), false),
+            "session-password".toCharArray(),
+        ).single()
+        assertEquals(listOf(saved), restored.savedSessions)
+    }
+
+    @Test fun oldProfilesLoadWithoutSavedSessionsAndDuplicatesStartWithoutThem() {
+        val old = """{"profiles":[{"id":"old","name":"Old","storageId":"p_old"}]}"""
+        val decoded = kotlinx.serialization.json.Json.decodeFromString<AppData>(old)
+        assertTrue(decoded.profiles.single().savedSessions.isEmpty())
+        val profile = BrowserProfile(
+            name = "Research",
+            savedSessions = listOf(SavedBrowserSession(name = "Reading", tabs = listOf(SavedBrowserTab("Page", "https://example.com")))),
+        )
+        val duplicate = AppData().upsert(profile).duplicate(profile.id).profiles.last()
+        assertTrue(duplicate.savedSessions.isEmpty())
+    }
+
 }
