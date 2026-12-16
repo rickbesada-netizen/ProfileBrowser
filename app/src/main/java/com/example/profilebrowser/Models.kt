@@ -110,6 +110,8 @@ data class HistoryEntry(val url: String, val visitedAt: Long)
 data class BrowserProfile(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
+    /** User-defined organisation label; profiles remain isolated regardless of group. */
+    val profileGroup: String = "General",
     val startUrl: String = "",
     val proxy: ProxySettings? = null,
     val device: DevicePreset = DevicePreset.THIS_PHONE,
