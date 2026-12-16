@@ -69,6 +69,9 @@ class BrowserSession(
     private val activeTab: BrowserTab get() = tabs.first { it.id == activeTabId }
     val webView: WebView get() = activeTab.webView
     val url: String get() = activeTab.url
+    val currentOrigin: String? get() = SitePermissionRule.normaliseOrigin(url)
+    var sitePermissionRules by mutableStateOf(profile.sitePermissions)
+        private set
     val progress: Int get() = activeTab.progress
     val canGoBack: Boolean get() = activeTab.canGoBack
     val canGoForward: Boolean get() = activeTab.canGoForward
@@ -330,6 +333,24 @@ class BrowserSession(
     }
 
     /** Apply privacy controls immediately to this active profile. */
+    fun updateSitePermissionRules(rules: List<SitePermissionRule>) {
+        sitePermissionRules = rules.distinctBy { SitePermissionRule.normaliseOrigin(it.origin) ?: it.origin }
+    }
+
+    private fun siteAllows(origin: String, capability: String): Boolean {
+        val normalized = SitePermissionRule.normaliseOrigin(origin) ?: return false
+        val rule = sitePermissionRules.firstOrNull {
+            SitePermissionRule.normaliseOrigin(it.origin) == normalized
+        } ?: return false
+        val profileAllows = when (capability) {
+            "camera" -> profile.permissions.camera
+            "microphone" -> profile.permissions.microphone
+            "location" -> profile.permissions.location
+            else -> false
+        }
+        return profileAllows && rule.allows(capability)
+    }
+
     fun updatePrivacySettings(trackers: Boolean, thirdPartyCookies: Boolean) {
         blockTrackers = trackers
         blockThirdPartyCookies = thirdPartyCookies
@@ -489,10 +510,10 @@ class BrowserSession(
             request.resources.forEach { resource ->
                 when (resource) {
                     android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE -> {
-                        if (profile.permissions.camera) required += Manifest.permission.CAMERA else allowed = false
+                        if (profile.permissions.camera && siteAllows(request.origin.toString(), "camera")) required += Manifest.permission.CAMERA else allowed = false
                     }
                     android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE -> {
-                        if (profile.permissions.microphone) required += Manifest.permission.RECORD_AUDIO else allowed = false
+                        if (profile.permissions.microphone && siteAllows(request.origin.toString(), "microphone")) required += Manifest.permission.RECORD_AUDIO else allowed = false
                     }
                     else -> allowed = false
                 }
@@ -519,7 +540,7 @@ class BrowserSession(
             origin: String,
             callback: android.webkit.GeolocationPermissions.Callback,
         ) {
-            if (!profile.permissions.location) {
+            if (!profile.permissions.location || !siteAllows(origin, "location")) {
                 callback.invoke(origin, false, false)
                 onMessage("Location is blocked for this profile")
                 return
