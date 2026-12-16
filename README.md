@@ -105,3 +105,12 @@ Use **Duplicate** on a profile to copy its configuration (device preset, fingerp
 **Backup limitation:** Android WebView does not provide a supported API to export or restore cookies and origin storage. A backup therefore cannot restore website login sessions; it restores browser profile settings, bookmarks and optional visit history.
 
 - **Per-website permissions:** camera, microphone and location can be allowed for an exact website origin from the Privacy dashboard. A capability must be enabled both in the profile-wide permission settings and for that exact origin. New origins are denied by default; rules include the scheme and non-default port, and do not apply to sibling subdomains. Android runtime permissions are still required.
+
+
+## Saved browsing sessions
+
+- Save the open tab collection under a name from the Sessions menu, then restore or delete it later.
+- Each saved collection records tab URLs, titles, order and the active tab. Collections are stored separately inside their browser profile and included in encrypted profile backups.
+- Up to 30 saved collections are kept per profile, and up to 30 tabs are restored from one collection.
+- Restoring a collection recreates tabs inside the same profile, so existing cookies and website storage remain in that profile's WebView storage. A backup does **not** export cookies or guarantee that a website login will survive on another device.
+- Only HTTP and HTTPS tab URLs are restored. Temporary incognito profiles and their saved sessions are removed when the app restarts.
