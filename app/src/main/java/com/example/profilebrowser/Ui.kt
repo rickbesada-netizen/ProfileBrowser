@@ -785,6 +785,9 @@ private fun BrowserScreen(
     var showDownloads by remember { mutableStateOf(false) }
     var showSuggestions by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
+    var showSessions by remember { mutableStateOf(false) }
+    var saveSessionDialog by remember { mutableStateOf(false) }
+    var sessionName by remember { mutableStateOf("My session") }
     var confirmClearData by remember { mutableStateOf(false) }
     var savedProfile by remember(session) { mutableStateOf(session.profile) }
     var bookmarks by remember(session) { mutableStateOf(session.profile.bookmarks) }
@@ -935,6 +938,53 @@ private fun BrowserScreen(
                         )
                     }
                 }
+                Box {
+                    TextButton(onClick = { showSessions = true }) {
+                        Text("Sessions ${savedProfile.savedSessions.size}")
+                    }
+                    DropdownMenu(expanded = showSessions, onDismissRequest = { showSessions = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Save current tabs…") },
+                            onClick = {
+                                showSessions = false
+                                sessionName = "Session ${savedProfile.savedSessions.size + 1}"
+                                saveSessionDialog = true
+                            },
+                        )
+                        if (savedProfile.savedSessions.isEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("No saved sessions yet") },
+                                onClick = { showSessions = false },
+                                enabled = false,
+                            )
+                        } else {
+                            savedProfile.savedSessions.sortedByDescending { it.savedAt }.forEach { saved ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(saved.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${saved.tabs.size} tabs", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    },
+                                    onClick = {
+                                        showSessions = false
+                                        session.restoreTabs(saved)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Delete ${saved.name}") },
+                                    onClick = {
+                                        savedProfile = savedProfile.copy(
+                                            savedSessions = savedProfile.savedSessions.filterNot { it.id == saved.id },
+                                        )
+                                        onSaveProfile(savedProfile)
+                                        showSessions = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
                 TextButton(
                     onClick = { session.webView.goBack() },
                     enabled = session.canGoBack,
@@ -1030,6 +1080,50 @@ private fun BrowserScreen(
     }
 
     session.authRequest?.let { request -> key(request) { AuthDialog(session, request) } }
+    if (saveSessionDialog) {
+        AlertDialog(
+            onDismissRequest = { saveSessionDialog = false },
+            title = { Text("Save browsing session") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Save the URLs and order of your open tabs. Website login sessions remain in this profile's existing WebView storage.")
+                    OutlinedTextField(
+                        value = sessionName,
+                        onValueChange = { sessionName = it },
+                        label = { Text("Session name") },
+                        singleLine = true,
+                    )
+                    Text("${session.tabs.size} open tabs", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = sessionName.isNotBlank(),
+                    onClick = {
+                        val savedTabs = session.tabs.map { tab ->
+                            SavedBrowserTab(
+                                title = tab.webView.title?.takeIf { it.isNotBlank() } ?: tab.url.ifBlank { "New tab" },
+                                url = tab.url,
+                            )
+                        }
+                        val saved = SavedBrowserSession(
+                            name = sessionName.trim(),
+                            tabs = savedTabs,
+                            activeTabIndex = session.tabs.indexOfFirst { it.id == session.activeTabId }.coerceAtLeast(0),
+                        )
+                        savedProfile = savedProfile.copy(
+                            savedSessions = (listOf(saved) + savedProfile.savedSessions).take(30),
+                        )
+                        onSaveProfile(savedProfile)
+                        saveSessionDialog = false
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { saveSessionDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
     if (confirmClearData) {
         AlertDialog(
             onDismissRequest = { confirmClearData = false },
