@@ -123,3 +123,5 @@ Use **Duplicate** on a profile to copy its configuration (device preset, fingerp
 - If more than one profile claims the same domain, the first profile in the profile list wins. Avoid duplicate assignments.
 - Each profile can maintain custom tracker block and allow lists. Allow rules take precedence over custom blocks and the built-in tracker list.
 - Tracker rules are enforced only while tracker protection is enabled. These rules are domain-based and are not a substitute for a maintained filter-list engine.
+
+Domain routing and tracker-rule changes are covered by the Android unit-test and debug-build workflow before merge.
