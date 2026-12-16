@@ -63,7 +63,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             show(failure.message ?: "Couldn't create backup")
             null
         } finally {
-            password.fill('\\u0000')
+            password.fill('\u0000')
         }
     }
 
@@ -75,7 +75,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (failure: Exception) {
             show(failure.message ?: "Couldn't restore backup")
         } finally {
-            password.fill('\\u0000')
+            password.fill('\u0000')
         }
     }
 
