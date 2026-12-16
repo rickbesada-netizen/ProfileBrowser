@@ -41,11 +41,19 @@ object TrackerProtection {
         java.net.URI(url).host?.lowercase(Locale.ROOT)?.trimEnd('.')
     }.getOrNull()
 
-    fun shouldBlock(url: String): Boolean {
+    fun shouldBlock(
+        url: String,
+        customBlockedDomains: List<String> = emptyList(),
+        customAllowedDomains: List<String> = emptyList(),
+    ): Boolean {
         val host = host(url) ?: return false
-        return blockedHosts.any { blocked ->
-            host == blocked || host.endsWith(".$blocked")
+        fun matches(domain: String): Boolean {
+            val safe = DomainRouting.normaliseDomain(domain) ?: return false
+            return host == safe || host.endsWith(".$safe")
         }
+        if (customAllowedDomains.any(::matches)) return false
+        if (customBlockedDomains.any(::matches)) return true
+        return blockedHosts.any { blocked -> host == blocked || host.endsWith(".$blocked") }
     }
 
     fun blockedResponse(): WebResourceResponse = WebResourceResponse(

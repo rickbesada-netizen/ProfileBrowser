@@ -153,6 +153,11 @@ data class BrowserProfile(
     val permissions: ProfilePermissions = ProfilePermissions(),
     /** Per-origin allow rules. A capability is denied unless explicitly allowed here and globally. */
     val sitePermissions: List<SitePermissionRule> = emptyList(),
+    /** Domains that should open in this profile; subdomains are included. */
+    val assignedDomains: List<String> = emptyList(),
+    /** User-managed tracker rules; allow rules take precedence over block rules. */
+    val customBlockedDomains: List<String> = emptyList(),
+    val customAllowedDomains: List<String> = emptyList(),
 )
 
 fun BrowserProfile.recordTrackerBlocks(requestCount: Int, hosts: List<String>): BrowserProfile {
@@ -204,6 +209,7 @@ data class AppData(
             bookmarks = emptyList(),
             history = emptyList(),
             savedSessions = emptyList(),
+            assignedDomains = emptyList(),
             blockedTrackerRequests = 0,
             blockedTrackerHosts = emptyList(),
             fingerprintSnapshot = emptyList(),
@@ -233,5 +239,41 @@ data class AppData(
             profiles = profiles.filterNot { it.incognito },
             pendingErase = pendingErase + temporary.map { it.storageId },
         )
+    }
+}
+
+
+/** Normalises domain assignments and resolves profile routing without sharing profile storage. */
+object DomainRouting {
+    fun normaliseDomain(raw: String): String? = runCatching {
+        val input = raw.trim().lowercase(java.util.Locale.ROOT)
+        if (input.isBlank()) return null
+        val uri = java.net.URI(if ("://" in input) input else "https://$input")
+        val host = uri.host?.lowercase(java.util.Locale.ROOT)?.trimEnd('.') ?: return null
+        if (host.length > 253 || host.split('.').any { it.isBlank() || it.length > 63 } ||
+            host.any { !(it.isLetterOrDigit() || it == '.' || it == '-') } ||
+            host.startsWith('.') || host.endsWith('.') || host.contains("..")
+        ) return null
+        host
+    }.getOrNull()
+
+    fun parseAssignments(raw: String): List<String>? {
+        if (raw.isBlank()) return emptyList()
+        val parts = raw.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val normalised = parts.map { normaliseDomain(it) ?: return null }
+        return normalised.distinct()
+    }
+
+    fun matches(host: String?, domain: String): Boolean {
+        val safeHost = host?.lowercase(java.util.Locale.ROOT)?.trimEnd('.') ?: return false
+        val safeDomain = normaliseDomain(domain) ?: return false
+        return safeHost == safeDomain || safeHost.endsWith(".$safeDomain")
+    }
+
+    fun profileForUrl(profiles: List<BrowserProfile>, url: String, currentProfileId: String): BrowserProfile? {
+        val host = runCatching { java.net.URI(url).host }.getOrNull() ?: return null
+        return profiles.firstOrNull { profile ->
+            profile.id != currentProfileId && profile.assignedDomains.any { matches(host, it) }
+        }
     }
 }

@@ -129,6 +129,12 @@ class MainActivity : FragmentActivity() {
                         profile = profile,
                         pickFiles = ::pickFiles,
                         onMessage = viewModel::show,
+                        resolveProfileForUrl = { url ->
+                            viewModel.state.value.data?.let { data ->
+                                DomainRouting.profileForUrl(data.profiles, url, profile.id)
+                            }
+                        },
+                        onRouteToProfile = { target -> open(target) },
                         onCrashed = {
                             closeSession()
                             viewModel.show("The page crashed. Open the profile again.")
