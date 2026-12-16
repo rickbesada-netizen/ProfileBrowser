@@ -147,7 +147,7 @@ class BrowserSession(
         mimeType: String?,
     ) {
         val uri = runCatching { Uri.parse(url) }.getOrNull()
-        if (uri?.scheme !in listOf("http", "https")) {
+        if (uri == null || uri.scheme !in listOf("http", "https")) {
             onMessage("This download link type isn't supported")
             return
         }
@@ -169,7 +169,12 @@ class BrowserSession(
         CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() }?.let {
             request.addRequestHeader("Cookie", it)
         }
-        runCatching { activity.getSystemService(DownloadManager::class.java).enqueue(request) }
+        val manager = activity.getSystemService(DownloadManager::class.java)
+        if (manager == null) {
+            onMessage("Android downloads aren't available on this device")
+            return
+        }
+        runCatching { manager.enqueue(request) }
             .onSuccess { onMessage("Download started: $fileName") }
             .onFailure { onMessage("Couldn't start download: ${it.message ?: "unknown error"}") }
     }
