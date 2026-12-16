@@ -169,6 +169,20 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (requestCode == BrowserSession.WEB_PERMISSION_REQUEST ||
+            requestCode == BrowserSession.GEO_PERMISSION_REQUEST
+        ) {
+            session?.onRuntimePermissionsResult(grantResults)
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     override fun onStart() {
         super.onStart()
         val away = SystemClock.elapsedRealtime() - stoppedAt
