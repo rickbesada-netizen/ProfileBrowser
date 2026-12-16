@@ -114,3 +114,12 @@ Use **Duplicate** on a profile to copy its configuration (device preset, fingerp
 - Up to 30 saved collections are kept per profile, and up to 30 tabs are restored from one collection.
 - Restoring a collection recreates tabs inside the same profile, so existing cookies and website storage remain in that profile's WebView storage. A backup does **not** export cookies or guarantee that a website login will survive on another device.
 - Only HTTP and HTTPS tab URLs are restored. Temporary incognito profiles and their saved sessions are removed when the app restarts.
+
+
+## Automatic profile routing and custom tracker rules
+
+- Profiles can claim domains from the profile editor. Enter comma-separated hostnames; subdomains are included.
+- Opening a claimed website from the address bar or a page link switches to the assigned profile, keeping its WebView cookies, storage and proxy separate.
+- If more than one profile claims the same domain, the first profile in the profile list wins. Avoid duplicate assignments.
+- Each profile can maintain custom tracker block and allow lists. Allow rules take precedence over custom blocks and the built-in tracker list.
+- Tracker rules are enforced only while tracker protection is enabled. These rules are domain-based and are not a substitute for a maintained filter-list engine.
