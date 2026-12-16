@@ -60,7 +60,7 @@ class MainActivity : FragmentActivity() {
                         viewModel.show("Couldn't read backup: ${it.message}")
                     }
             } else {
-                password?.fill('\\u0000')
+                password?.fill('\u0000')
             }
         }
     private val filePicker =
