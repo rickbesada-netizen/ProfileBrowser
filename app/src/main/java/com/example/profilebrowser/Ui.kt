@@ -455,6 +455,8 @@ private fun EditScreen(
     var name by remember { mutableStateOf(initial.name) }
     var profileGroup by remember { mutableStateOf(initial.profileGroup.ifBlank { "General" }) }
     var assignedDomains by remember { mutableStateOf(initial.assignedDomains.joinToString(", ")) }
+    var customBlockedDomains by remember { mutableStateOf(initial.customBlockedDomains.joinToString(", ")) }
+    var customAllowedDomains by remember { mutableStateOf(initial.customAllowedDomains.joinToString(", ")) }
     var startUrl by remember { mutableStateOf(initial.startUrl) }
     var device by remember { mutableStateOf(initial.device) }
     var choosingDevice by remember { mutableStateOf(false) }
@@ -491,9 +493,12 @@ private fun EditScreen(
             deviceMemoryGb = deviceMemoryGb.toIntOrNull() ?: 0,
         )
         val parsedDomains = DomainRouting.parseAssignments(assignedDomains)
+        val parsedBlocked = DomainRouting.parseAssignments(customBlockedDomains)
+        val parsedAllowed = DomainRouting.parseAssignments(customAllowedDomains)
         error = when {
             name.isBlank() -> "Enter a name"
-            parsedDomains == null -> "Enter valid domains separated by commas"
+            parsedDomains == null -> "Enter valid assigned domains separated by commas"
+            parsedBlocked == null || parsedAllowed == null -> "Enter valid tracker domains separated by commas"
             else -> proxy?.validationError() ?: fingerprint.validationError()
         }
         if (error == null) {
@@ -502,6 +507,8 @@ private fun EditScreen(
                 startUrl = startUrl.trim(), proxy = proxy,
                 device = device, fingerprint = fingerprint, permissions = permissions,
                 assignedDomains = parsedDomains.orEmpty(),
+                customBlockedDomains = parsedBlocked.orEmpty(),
+                customAllowedDomains = parsedAllowed.orEmpty(),
             ))
         }
     }
@@ -520,6 +527,10 @@ private fun EditScreen(
         Field("Start page (optional)", startUrl, { startUrl = it }, KeyboardType.Uri)
         Field("Automatically open these domains in this profile (comma separated)", assignedDomains, { assignedDomains = it })
         Text("Example: work.example.com, docs.example.com. Subdomains are included. When a matching website is opened, the browser switches to this profile so its cookies and storage remain separate.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Custom tracker rules", style = MaterialTheme.typography.titleMedium)
+        Field("Block these domains (comma separated)", customBlockedDomains, { customBlockedDomains = it })
+        Field("Always allow these domains (comma separated)", customAllowedDomains, { customAllowedDomains = it })
+        Text("Allow rules override both your custom block list and the built-in tracker list. Rules apply only when tracker protection is enabled.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Test as ${device.label}")
