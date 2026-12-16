@@ -83,28 +83,62 @@ class BrowserSession(
         val script = """
             (function () {
               const n = navigator;
-              let webgl = "Unavailable";
+              let webgl = "Unavailable", webglVendor = "Unavailable", webglCaps = "Unavailable";
               try {
                 const canvas = document.createElement("canvas");
                 const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
                 const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
                 webgl = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : (gl ? "Renderer hidden" : "Unavailable");
+                webglVendor = ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : "Not exposed";
+                webglCaps = gl ? String(gl.getParameter(gl.MAX_TEXTURE_SIZE)) : "Unavailable";
               } catch (e) { webgl = "Unavailable"; }
+              let canvasSignal = "Unavailable";
+              try {
+                const c = document.createElement("canvas"), x = c.getContext("2d");
+                c.width = 120; c.height = 32;
+                x.textBaseline = "top"; x.font = "14px Arial";
+                x.fillStyle = "#f60"; x.fillRect(2, 2, 40, 20);
+                x.fillStyle = "#069"; x.fillText("Profile Browser 🔎", 4, 4);
+                const pixels = x.getImageData(0, 0, 120, 32).data;
+                let hash = 2166136261;
+                for (let i = 0; i < pixels.length; i += 7) hash = Math.imul(hash ^ pixels[i], 16777619);
+                canvasSignal = (hash >>> 0).toString(16);
+              } catch (e) { canvasSignal = "Blocked"; }
               const hints = n.userAgentData
                 ? n.userAgentData.platform + " · " + n.userAgentData.brands.map(function (b) { return b.brand + " " + b.version; }).join(", ")
                 : "Not exposed by WebView";
+              const storage = function (key) { try { return String(!!window[key]); } catch (e) { return "Blocked"; } };
+              const connection = n.connection || n.mozConnection || n.webkitConnection;
               return JSON.stringify({
                 userAgent: n.userAgent || "Unavailable",
                 platform: n.platform || "Unavailable",
                 clientHints: hints,
                 language: n.language || "Unavailable",
+                languages: (n.languages || []).join(", ") || "Unavailable",
                 timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Unavailable",
+                timezoneOffset: String(new Date().getTimezoneOffset()),
                 screen: window.screen ? window.screen.width + " × " + window.screen.height : "Unavailable",
+                availableScreen: window.screen ? window.screen.availWidth + " × " + window.screen.availHeight : "Unavailable",
+                colorDepth: window.screen ? String(window.screen.colorDepth) : "Unavailable",
+                viewport: window.innerWidth + " × " + window.innerHeight,
                 pixelRatio: String(window.devicePixelRatio || "Unavailable"),
                 cores: String(n.hardwareConcurrency || "Unavailable"),
                 memory: String(n.deviceMemory || "Not exposed"),
                 touch: String(n.maxTouchPoints || 0),
-                webgl: webgl
+                cookies: String(n.cookieEnabled),
+                doNotTrack: String(n.doNotTrack || window.doNotTrack || "Not set"),
+                plugins: String(n.plugins ? n.plugins.length : "Not exposed"),
+                connection: connection ? [connection.effectiveType, connection.downlink, connection.rtt].join(" / ") : "Not exposed",
+                localStorage: storage("localStorage"),
+                sessionStorage: storage("sessionStorage"),
+                indexedDB: storage("indexedDB"),
+                canvas: canvasSignal,
+                audioApi: String(!!(window.OfflineAudioContext || window.webkitOfflineAudioContext)),
+                webgl: webgl,
+                webglVendor: webglVendor,
+                webglMaxTexture: webglCaps,
+                orientation: screen.orientation ? (screen.orientation.type + " · " + screen.orientation.angle) : "Not exposed",
+                colorScheme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
               });
             })()
         """.trimIndent()
@@ -126,6 +160,24 @@ class BrowserSession(
                     FingerprintDiagnostic("Device memory", values.optString("memory", "Unavailable")),
                     FingerprintDiagnostic("Touch points", values.optString("touch", "Unavailable")),
                     FingerprintDiagnostic("WebGL renderer", values.optString("webgl", "Unavailable")),
+                    FingerprintDiagnostic("WebGL vendor", values.optString("webglVendor", "Unavailable")),
+                    FingerprintDiagnostic("WebGL max texture", values.optString("webglMaxTexture", "Unavailable")),
+                    FingerprintDiagnostic("Canvas signal", values.optString("canvas", "Unavailable")),
+                    FingerprintDiagnostic("Audio API", values.optString("audioApi", "Unavailable")),
+                    FingerprintDiagnostic("Languages", values.optString("languages", "Unavailable")),
+                    FingerprintDiagnostic("Timezone offset", values.optString("timezoneOffset", "Unavailable")),
+                    FingerprintDiagnostic("Available screen", values.optString("availableScreen", "Unavailable")),
+                    FingerprintDiagnostic("Screen colour depth", values.optString("colorDepth", "Unavailable")),
+                    FingerprintDiagnostic("Viewport", values.optString("viewport", "Unavailable")),
+                    FingerprintDiagnostic("Cookies enabled", values.optString("cookies", "Unavailable")),
+                    FingerprintDiagnostic("Do Not Track", values.optString("doNotTrack", "Unavailable")),
+                    FingerprintDiagnostic("Plugins", values.optString("plugins", "Unavailable")),
+                    FingerprintDiagnostic("Network connection", values.optString("connection", "Unavailable")),
+                    FingerprintDiagnostic("Local storage", values.optString("localStorage", "Unavailable")),
+                    FingerprintDiagnostic("Session storage", values.optString("sessionStorage", "Unavailable")),
+                    FingerprintDiagnostic("IndexedDB", values.optString("indexedDB", "Unavailable")),
+                    FingerprintDiagnostic("Orientation", values.optString("orientation", "Unavailable")),
+                    FingerprintDiagnostic("Colour scheme", values.optString("colorScheme", "Unavailable")),
                 )
             }
         }
