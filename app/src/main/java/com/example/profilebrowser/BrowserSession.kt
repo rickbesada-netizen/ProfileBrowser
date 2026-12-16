@@ -300,6 +300,16 @@ class BrowserSession(
 
     fun close() {
         cancelAuth()
+        if (profile.incognito) {
+            // WebView cannot delete a profile that was used in this process. Clear its
+            // cookies, storage and cache now, then queue profile deletion for the next cold start.
+            clearBrowsingData { destroySession() }
+        } else {
+            destroySession()
+        }
+    }
+
+    private fun destroySession() {
         webProfile.cookieManager.flush()
         tabs.forEach { tab ->
             (tab.webView.parent as? ViewGroup)?.removeView(tab.webView)
