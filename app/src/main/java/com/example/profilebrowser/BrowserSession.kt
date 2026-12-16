@@ -23,8 +23,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.webkit.Profile
+import java.util.UUID
 
-/** One open profile: its WebView plus the state that the toolbar shows. */
+/** One independent page inside an open browser profile. */
+class BrowserTab internal constructor(val id: String, val webView: WebView) {
+    var url by mutableStateOf("")
+        internal set
+    var progress by mutableIntStateOf(100)
+        internal set
+    var canGoBack by mutableStateOf(false)
+        internal set
+    var canGoForward by mutableStateOf(false)
+        internal set
+}
+
+/** One open profile: its tabs share this profile's cookies, storage, proxy and privacy settings. */
 @SuppressLint("SetJavaScriptEnabled")
 class BrowserSession(
     private val activity: Activity,
@@ -35,17 +48,18 @@ class BrowserSession(
 ) {
     class AuthRequest(val host: String, val realm: String, val handler: HttpAuthHandler)
 
-    val webView = WebView(activity)
-    private val webProfile: Profile
+    private lateinit var webProfile: Profile
+    var tabs by mutableStateOf<List<BrowserTab>>(emptyList())
+        private set
+    var activeTabId by mutableStateOf("")
+        private set
+    private val activeTab: BrowserTab get() = tabs.first { it.id == activeTabId }
+    val webView: WebView get() = activeTab.webView
+    val url: String get() = activeTab.url
+    val progress: Int get() = activeTab.progress
+    val canGoBack: Boolean get() = activeTab.canGoBack
+    val canGoForward: Boolean get() = activeTab.canGoForward
 
-    var url by mutableStateOf("")
-        private set
-    var progress by mutableIntStateOf(100)
-        private set
-    var canGoBack by mutableStateOf(false)
-        private set
-    var canGoForward by mutableStateOf(false)
-        private set
     var authRequest by mutableStateOf<AuthRequest?>(null)
         private set
     var blockTrackers by mutableStateOf(profile.blockTrackers)
@@ -58,8 +72,17 @@ class BrowserSession(
         private set
 
     init {
-        webProfile = WebProfiles.attach(webView, profile.storageId)
-        webView.settings.apply {
+        val first = createTab()
+        tabs = listOf(first)
+        activeTabId = first.id
+        if (profile.startUrl.isNotBlank()) load(profile.startUrl)
+    }
+
+    private fun createTab(): BrowserTab {
+        val view = WebView(activity)
+        val attachedProfile = WebProfiles.attach(view, profile.storageId)
+        if (!::webProfile.isInitialized) webProfile = attachedProfile
+        view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             useWideViewPort = true
@@ -68,23 +91,50 @@ class BrowserSession(
             displayZoomControls = false
             allowFileAccess = false
             allowContentAccess = false
-            // Refuse insecure HTTP subresources inside otherwise secure HTTPS pages.
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            // Use Android WebView's built-in Safe Browsing checks for known dangerous sites.
             safeBrowsingEnabled = true
         }
-        // Third-party cookies are disabled by default and can be changed per profile.
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !blockThirdPartyCookies)
-        WebProfiles.applyDevice(webView, profile.device, profile.fingerprint)
-        webView.webViewClient = Client()
-        webView.webChromeClient = Chrome()
-        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, !blockThirdPartyCookies)
+        WebProfiles.applyDevice(view, profile.device, profile.fingerprint)
+        val tab = BrowserTab(UUID.randomUUID().toString(), view)
+        view.webViewClient = Client(tab)
+        view.webChromeClient = Chrome(tab)
+        view.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             startDownload(url, userAgent, contentDisposition, mimeType)
         }
-        load(profile.startUrl)
+        return tab
     }
 
     fun load(input: String) = webView.loadUrl(UrlInput.toUrl(input))
+
+    fun newTab(input: String = "") {
+        val tab = createTab()
+        tabs = tabs + tab
+        activeTabId = tab.id
+        if (input.isNotBlank()) tab.webView.loadUrl(UrlInput.toUrl(input))
+    }
+
+    fun selectTab(id: String) {
+        if (tabs.any { it.id == id } && id != activeTabId) {
+            cancelAuth()
+            activeTabId = id
+        }
+    }
+
+    fun closeActiveTab(onLastTab: () -> Unit) {
+        if (tabs.size <= 1) {
+            onLastTab()
+            return
+        }
+        cancelAuth()
+        val closingId = activeTabId
+        val closing = activeTab
+        closing.webView.stopLoading()
+        (closing.webView.parent as? ViewGroup)?.removeView(closing.webView)
+        closing.webView.destroy()
+        tabs = tabs.filterNot { it.id == closingId }
+        activeTabId = tabs.last().id
+    }
 
     /**
      * DownloadManager does not inherit WebView's per-app proxy configuration. Downloads are
@@ -142,11 +192,13 @@ class BrowserSession(
     }
 
     fun pause() {
-        webView.onPause()
+        tabs.forEach { it.webView.onPause() }
         webProfile.cookieManager.flush()
     }
 
-    fun resume() = webView.onResume()
+    fun resume() {
+        tabs.forEach { it.webView.onResume() }
+    }
 
     fun detach() {
         (webView.parent as? ViewGroup)?.removeView(webView)
@@ -155,12 +207,16 @@ class BrowserSession(
     fun close() {
         cancelAuth()
         webProfile.cookieManager.flush()
-        detach()
-        webView.stopLoading()
-        webView.destroy()
+        tabs.forEach { tab ->
+            (tab.webView.parent as? ViewGroup)?.removeView(tab.webView)
+            tab.webView.stopLoading()
+            tab.webView.destroy()
+        }
+        tabs = emptyList()
+        activeTabId = ""
     }
 
-    private inner class Client : WebViewClient() {
+    private inner class Client(private val tab: BrowserTab) : WebViewClient() {
         override fun shouldInterceptRequest(
             view: WebView,
             request: WebResourceRequest,
@@ -186,13 +242,13 @@ class BrowserSession(
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            this@BrowserSession.url = url
+            tab.url = url
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             this@BrowserSession.url = url
-            canGoBack = view.canGoBack()
-            canGoForward = view.canGoForward()
+            tab.canGoBack = view.canGoBack()
+            tab.canGoForward = view.canGoForward()
         }
 
         override fun onReceivedError(
@@ -227,11 +283,11 @@ class BrowserSession(
         }
     }
 
-    private inner class Chrome : WebChromeClient() {
+    private inner class Chrome(private val tab: BrowserTab) : WebChromeClient() {
         override fun onProgressChanged(view: WebView, newProgress: Int) {
-            progress = newProgress
-            canGoBack = view.canGoBack()
-            canGoForward = view.canGoForward()
+            tab.progress = newProgress
+            tab.canGoBack = view.canGoBack()
+            tab.canGoForward = view.canGoForward()
         }
 
         override fun onShowFileChooser(

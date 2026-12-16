@@ -524,10 +524,11 @@ private fun BrowserScreen(
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showSuggestions by remember { mutableStateOf(false) }
+    var showTabs by remember { mutableStateOf(false) }
     var savedProfile by remember(session) { mutableStateOf(session.profile) }
     var bookmarks by remember(session) { mutableStateOf(session.profile.bookmarks) }
     var history by remember(session) { mutableStateOf(session.profile.history) }
-    LaunchedEffect(session.url) {
+    LaunchedEffect(session.activeTabId, session.url) {
         val currentUrl = session.url
         if (currentUrl.startsWith("https://") || currentUrl.startsWith("http://")) {
             val updated = (listOf(HistoryEntry(currentUrl, System.currentTimeMillis())) +
@@ -537,7 +538,7 @@ private fun BrowserScreen(
             onSaveProfile(savedProfile)
         }
     }
-    LaunchedEffect(session.url) {
+    LaunchedEffect(session.activeTabId, session.url) {
         address = session.url.takeUnless { it == "about:blank" }.orEmpty()
     }
     BackHandler {
@@ -545,7 +546,9 @@ private fun BrowserScreen(
             showPrivacy -> showPrivacy = false
             showBookmarks -> showBookmarks = false
             showHistory -> showHistory = false
+            showTabs -> showTabs = false
             session.canGoBack -> session.webView.goBack()
+            session.tabs.size > 1 -> session.closeActiveTab(onClose)
             else -> onClose()
         }
     }
@@ -620,6 +623,31 @@ private fun BrowserScreen(
                         }
                     }
                 }
+                Box {
+                    TextButton(onClick = { showTabs = true }) { Text("Tabs ${session.tabs.size}") }
+                    DropdownMenu(expanded = showTabs, onDismissRequest = { showTabs = false }) {
+                        session.tabs.forEachIndexed { index, tab ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "Tab ${index + 1}: ${tab.url.ifBlank { "New tab" }}",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                onClick = { showTabs = false; session.selectTab(tab.id) },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("New tab") },
+                            onClick = { showTabs = false; session.newTab() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Close current tab") },
+                            onClick = { showTabs = false; session.closeActiveTab(onClose) },
+                        )
+                    }
+                }
                 TextButton(
                     onClick = { session.webView.goBack() },
                     enabled = session.canGoBack,
@@ -687,13 +715,15 @@ private fun BrowserScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            AndroidView(
-                factory = {
-                    session.detach()
-                    session.webView
-                },
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            )
+            key(session.activeTabId) {
+                AndroidView(
+                    factory = {
+                        session.detach()
+                        session.webView
+                    },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            }
         }
     }
 

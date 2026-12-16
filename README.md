@@ -62,7 +62,7 @@ Keep a backup of the keystore. Without the same key, installed copies can't be u
 
 ## Known limits
 
-- **One profile open at a time.** WebView's proxy setting covers the whole app.
+- **One profile open at a time, with multiple tabs inside that profile.** Tabs share that profile's cookies and storage. WebView's proxy setting covers the whole app.
 - **Device presets are for compatibility testing, not privacy protection.** They change the user agent, client hints, page width,
   `screen` size, `devicePixelRatio`, touch points and `navigator.platform`. Canvas, WebGL, audio,
   fonts, language and time zone overrides only affect selected JavaScript-visible values and may be detectable, and so do CSS media queries for
