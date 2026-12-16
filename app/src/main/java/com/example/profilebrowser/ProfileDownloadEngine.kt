@@ -25,6 +25,7 @@ import java.net.Proxy
 import java.net.URL
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class ProfileDownload(
     val id: String,
@@ -52,7 +53,7 @@ class ProfileDownload(
 class ProfileDownloadEngine(context: Context, private val profile: BrowserProfile) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val jobs = mutableMapOf<String, Job>()
+    private val jobs = ConcurrentHashMap<String, Job>()
     private val requests = mutableMapOf<String, DownloadRequest>()
     private val preferences = appContext.getSharedPreferences("profile_download_history", Context.MODE_PRIVATE)
     val items = mutableStateListOf<ProfileDownload>()
