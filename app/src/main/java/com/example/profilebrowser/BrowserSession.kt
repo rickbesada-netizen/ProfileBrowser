@@ -119,6 +119,15 @@ class BrowserSession(
               const hints = n.userAgentData
                 ? n.userAgentData.platform + " · " + n.userAgentData.brands.map(function (b) { return b.brand + " " + b.version; }).join(", ")
                 : "Not exposed by WebView";
+              const ua = n.userAgent || "";
+              const platform = n.platform || "";
+              let uaPlatformCheck = "No obvious mismatch";
+              if (/Android/i.test(ua) && !/Android|Linux/i.test(platform)) uaPlatformCheck = "Potential mismatch: Android UA vs " + platform;
+              if (/Windows/i.test(ua) && !/Win/i.test(platform)) uaPlatformCheck = "Potential mismatch: Windows UA vs " + platform;
+              if (/iPhone|iPad|iPod/i.test(ua) && !/iPhone|iPad|iPod|Mac/i.test(platform)) uaPlatformCheck = "Potential mismatch: Apple mobile UA vs " + platform;
+              const languageCheck = n.languages && n.languages.length && n.languages[0] !== n.language
+                ? "Potential mismatch: language differs from first language entry"
+                : "Consistent";
               const storage = function (key) { try { return String(!!window[key]); } catch (e) { return "Blocked"; } };
               const connection = n.connection || n.mozConnection || n.webkitConnection;
               return JSON.stringify({
@@ -150,7 +159,9 @@ class BrowserSession(
                 webglVendor: webglVendor,
                 webglMaxTexture: webglCaps,
                 orientation: screen.orientation ? (screen.orientation.type + " · " + screen.orientation.angle) : "Not exposed",
-                colorScheme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+                colorScheme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+                uaPlatformConsistency: uaPlatformCheck,
+                languageConsistency: languageCheck
               });
             })()
         """.trimIndent()
@@ -190,6 +201,8 @@ class BrowserSession(
                     FingerprintDiagnostic("IndexedDB", values.optString("indexedDB", "Unavailable")),
                     FingerprintDiagnostic("Orientation", values.optString("orientation", "Unavailable")),
                     FingerprintDiagnostic("Colour scheme", values.optString("colorScheme", "Unavailable")),
+                    FingerprintDiagnostic("UA / platform consistency", values.optString("uaPlatformConsistency", "Unavailable")),
+                    FingerprintDiagnostic("Language consistency", values.optString("languageConsistency", "Unavailable")),
                 )
             }
         }
