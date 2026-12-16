@@ -1240,6 +1240,8 @@ private fun PrivacyDashboard(
     onSitePermissionsChange: (List<SitePermissionRule>) -> Unit,
     onClearData: () -> Unit,
 ) {
+    var cookieNames by remember(session, session.url) { mutableStateOf(session.currentSiteCookies()) }
+    var cookieStatus by remember(session) { mutableStateOf("") }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1312,6 +1314,56 @@ private fun PrivacyDashboard(
                         },
                     )
                 }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Website cookies", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = {
+                        cookieNames = session.currentSiteCookies()
+                        cookieStatus = "Cookie list refreshed"
+                    }) { Text("Refresh") }
+                }
+                Text(
+                    session.currentOrigin ?: "Open an HTTP or HTTPS website to inspect its cookies.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (cookieNames.isEmpty()) {
+                    Text("No readable cookies were found for this website.")
+                } else {
+                    cookieNames.forEach { cookie ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(cookie.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = {
+                                session.removeCurrentSiteCookie(cookie.name) { removed ->
+                                    cookieNames = session.currentSiteCookies()
+                                    cookieStatus = if (removed) {
+                                        "Removal requested for ${cookie.name}"
+                                    } else {
+                                        "Could not remove ${cookie.name}"
+                                    }
+                                }
+                            }) { Text("Remove") }
+                        }
+                    }
+                }
+                if (cookieStatus.isNotBlank()) {
+                    Text(cookieStatus, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
+                    "WebView hides HttpOnly cookies and does not expose cookie path details. Individual removal is best-effort for the default path; it may not remove every cookie with that name. Clear profile data removes cookies and site storage across this profile.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         Card(Modifier.fillMaxWidth()) {
