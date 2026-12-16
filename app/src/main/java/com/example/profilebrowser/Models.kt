@@ -259,7 +259,7 @@ object DomainRouting {
 
     fun parseAssignments(raw: String): List<String>? {
         if (raw.isBlank()) return emptyList()
-        val parts = raw.split(',', '\\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val parts = raw.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
         val normalised = parts.map { normaliseDomain(it) ?: return null }
         return normalised.distinct()
     }
