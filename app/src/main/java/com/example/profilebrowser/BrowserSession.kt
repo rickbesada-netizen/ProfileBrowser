@@ -178,7 +178,9 @@ class BrowserSession(
     fun updatePrivacySettings(trackers: Boolean, thirdPartyCookies: Boolean) {
         blockTrackers = trackers
         blockThirdPartyCookies = thirdPartyCookies
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, !thirdPartyCookies)
+        tabs.forEach { tab ->
+            CookieManager.getInstance().setAcceptThirdPartyCookies(tab.webView, !thirdPartyCookies)
+        }
     }
 
     fun answerAuth(username: String, password: String) {
