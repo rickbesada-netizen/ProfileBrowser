@@ -46,6 +46,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun save(profile: BrowserProfile) = update { it.upsert(profile) }
 
+    fun duplicate(id: String) {
+        val source = _state.value.data?.profiles?.find { it.id == id } ?: return
+        update { it.duplicate(id) }
+        show("${source.name} duplicated with fresh site data")
+    }
+
     fun delete(id: String) {
         update { it.remove(id) }
         purge()

@@ -124,6 +124,31 @@ data class AppData(
         }
     }
 
+    /** Duplicates configuration but never shares browsing storage or private browsing history. */
+    fun duplicate(id: String): AppData {
+        val source = profiles.find { it.id == id } ?: return this
+        val baseName = "${source.name} copy"
+        val existing = profiles.map { it.name.lowercase() }.toSet()
+        var name = baseName
+        var suffix = 2
+        while (name.lowercase() in existing) {
+            name = "$baseName $suffix"
+            suffix++
+        }
+        val copy = source.copy(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            storageId = newStorageId(),
+            bookmarks = emptyList(),
+            history = emptyList(),
+            blockedTrackerRequests = 0,
+            blockedTrackerHosts = emptyList(),
+            fingerprintSnapshot = emptyList(),
+            fingerprintSnapshotAt = 0,
+        )
+        return upsert(copy)
+    }
+
     fun remove(id: String): AppData {
         val target = profiles.find { it.id == id } ?: return this
         return copy(profiles = profiles - target, pendingErase = pendingErase + target.storageId)

@@ -106,6 +106,7 @@ fun AppUi(
                         data = data,
                         onOpen = onOpen,
                         onEdit = { editing = it },
+                        onDuplicate = { viewModel.duplicate(it.id) },
                         onToggleLock = onToggleLock,
                         checking = state.checkingUpdate,
                         onCheckUpdate = { viewModel.checkForUpdate(manual = true) },
@@ -149,6 +150,7 @@ private fun ProfileList(
     data: AppData,
     onOpen: (BrowserProfile) -> Unit,
     onEdit: (BrowserProfile) -> Unit,
+    onDuplicate: (BrowserProfile) -> Unit,
     onToggleLock: (Boolean) -> Unit,
     checking: Boolean,
     onCheckUpdate: () -> Unit,
@@ -192,6 +194,7 @@ private fun ProfileList(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    TextButton(onClick = { onDuplicate(profile) }) { Text("Duplicate") }
                     TextButton(onClick = { onEdit(profile) }) { Text("Edit") }
                 }
             }

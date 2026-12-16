@@ -87,3 +87,8 @@ Google Play does not let apps update themselves, so remove `Updater.kt` and the
 
 Change `com.example.profilebrowser` to your own package name, replace the icon, set up signing and
 code shrinking, and check Google Play's current target SDK requirement.
+
+
+### Duplicate profiles
+
+Use **Duplicate** on a profile to copy its configuration (device preset, fingerprint settings, start page and proxy) into a new profile. The duplicate receives a new profile ID and a fresh WebView storage ID, so it does not share cookies, logins, cache or site storage with the original. Bookmarks, history, tracker totals and fingerprint snapshots are intentionally not copied.

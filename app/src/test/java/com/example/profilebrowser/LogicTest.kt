@@ -50,6 +50,44 @@ class LogicTest {
         assertNotNull(proxy(ProxyType.SOCKS5).copy(password = "p").validationError())
     }
 
+    @Test fun duplicateCopiesSettingsButGetsFreshPrivateStorageAndNoBrowsingData() {
+        val original = BrowserProfile(
+            name = "Work",
+            startUrl = "https://example.com",
+            proxy = proxy(),
+            bookmarks = listOf(Bookmark("Saved", "https://saved.example")),
+            history = listOf(HistoryEntry("https://visited.example", 123L)),
+            blockedTrackerRequests = 9,
+            blockedTrackerHosts = listOf("tracker.example"),
+            fingerprintSnapshot = listOf(FingerprintValue("Platform", "Android")),
+            fingerprintSnapshotAt = 456L,
+        )
+        val data = AppData().upsert(original).duplicate(original.id)
+        val copy = data.profiles.last()
+        assertNotEquals(original.id, copy.id)
+        assertNotEquals(original.storageId, copy.storageId)
+        assertEquals("Work copy", copy.name)
+        assertEquals(original.startUrl, copy.startUrl)
+        assertEquals(original.proxy, copy.proxy)
+        assertEquals(original.device, copy.device)
+        assertEquals(original.fingerprint, copy.fingerprint)
+        assertTrue(copy.bookmarks.isEmpty())
+        assertTrue(copy.history.isEmpty())
+        assertEquals(0L, copy.blockedTrackerRequests)
+        assertTrue(copy.blockedTrackerHosts.isEmpty())
+        assertTrue(copy.fingerprintSnapshot.isEmpty())
+        assertEquals(0L, copy.fingerprintSnapshotAt)
+        assertEquals(original.storageId, data.profiles.first().storageId)
+    }
+
+    @Test fun duplicateNamesAreMadeUniqueAndUnknownProfilesAreIgnored() {
+        val first = BrowserProfile(name = "Work")
+        val second = BrowserProfile(name = "Work copy")
+        val data = AppData().upsert(first).upsert(second).duplicate(first.id)
+        assertEquals("Work copy 2", data.profiles.last().name)
+        assertEquals(2, data.duplicate("missing").profiles.size)
+    }
+
     @Test fun profilesGetSeparateStorage() {
         assertNotEquals(BrowserProfile(name = "A").storageId, BrowserProfile(name = "A").storageId)
     }
