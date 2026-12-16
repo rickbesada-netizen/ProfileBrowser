@@ -190,7 +190,7 @@ class BrowserSession(
             tab.webView.clearHistory()
             tab.webView.clearFormData()
         }
-        val finish = {
+        val finish = Runnable {
             tabs.forEach { it.webView.loadUrl("about:blank") }
             webProfile.cookieManager.flush()
             onComplete()
@@ -202,7 +202,7 @@ class BrowserSession(
             tabs.forEach { it.webView.clearCache(true) }
             webProfile.cookieManager.removeAllCookies {
                 webProfile.webStorage.deleteAllData()
-                finish()
+                finish.run()
             }
         }
     }
