@@ -268,4 +268,67 @@ class LogicTest {
         assertTrue(!TrackerProtection.shouldBlock("not a url"))
     }
 
+    @Test fun temporaryProfilesAreRemovedAfterRestartAndQueuedForErasure() {
+        val regular = BrowserProfile(name = "Regular")
+        val temporary = BrowserProfile(name = "Incognito", incognito = true)
+        val cleaned = AppData().upsert(regular).upsert(temporary).removeTemporaryProfiles()
+        assertEquals(listOf(regular), cleaned.profiles)
+        assertTrue(temporary.storageId in cleaned.pendingErase)
+    }
+
+    @Test fun websitePermissionDefaultsAreSafeAndProfileSpecific() {
+        val first = BrowserProfile(name = "A")
+        val second = first.copy(name = "B", permissions = ProfilePermissions(camera = true, downloads = false))
+        assertTrue(!first.permissions.camera)
+        assertTrue(!first.permissions.microphone)
+        assertTrue(!first.permissions.location)
+        assertTrue(first.permissions.downloads)
+        assertTrue(second.permissions.camera)
+        assertTrue(!second.permissions.downloads)
+    }
+
+    @Test fun encryptedBackupRoundTripsSettingsBookmarksAndOptionalHistory() {
+        val profile = BrowserProfile(
+            name = "Client profile",
+            startUrl = "https://example.com",
+            proxy = proxy(),
+            bookmarks = listOf(Bookmark("Saved", "https://saved.example")),
+            history = listOf(HistoryEntry("https://visited.example", 123L)),
+            permissions = ProfilePermissions(camera = true, downloads = false),
+        )
+        val source = AppData().upsert(profile)
+        val encrypted = ProfileBackup.export(source, "correct horse".toCharArray(), includeHistory = true)
+        assertTrue(!encrypted.toString(Charsets.ISO_8859_1).contains("Client profile"))
+        val imported = ProfileBackup.import(encrypted, "correct horse".toCharArray()).single()
+        assertEquals(profile.name, imported.name)
+        assertEquals(profile.bookmarks, imported.bookmarks)
+        assertEquals(profile.history, imported.history)
+        assertEquals(profile.proxy, imported.proxy)
+        assertEquals(profile.permissions, imported.permissions)
+
+        val withoutHistory = ProfileBackup.export(source, "another pass".toCharArray(), includeHistory = false)
+        val importedWithoutHistory = ProfileBackup.import(withoutHistory, "another pass".toCharArray()).single()
+        assertTrue(importedWithoutHistory.history.isEmpty())
+        assertEquals(profile.bookmarks, importedWithoutHistory.bookmarks)
+    }
+
+    @Test fun backupRestoreUsesFreshProfileAndWebStorageIds() {
+        val original = BrowserProfile(name = "Existing")
+        val imported = ProfileBackup.import(
+            ProfileBackup.export(AppData().upsert(original), "safe-password".toCharArray(), false),
+            "safe-password".toCharArray(),
+        )
+        val merged = ProfileBackup.merge(AppData().upsert(original), imported)
+        assertEquals(2, merged.profiles.size)
+        assertNotEquals(original.id, merged.profiles.last().id)
+        assertNotEquals(original.storageId, merged.profiles.last().storageId)
+        assertEquals("Existing (2)", merged.profiles.last().name)
+    }
+
+    @Test fun wrongBackupPasswordIsRejected() {
+        val blob = ProfileBackup.export(AppData().upsert(BrowserProfile(name = "A")), "correct-password".toCharArray(), false)
+        val error = runCatching { ProfileBackup.import(blob, "wrong-password".toCharArray()) }.exceptionOrNull()
+        assertNotNull(error)
+    }
+
 }
