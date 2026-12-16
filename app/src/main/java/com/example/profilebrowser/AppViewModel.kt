@@ -57,18 +57,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exportBackup(password: CharArray, includeHistory: Boolean): ByteArray? {
         val current = _state.value.data ?: return null
-        return runCatching { ProfileBackup.export(current, password, includeHistory) }
-            .onFailure { show(it.message ?: "Couldn't create backup") }
-            .getOrNull()
+        return try {
+            ProfileBackup.export(current, password, includeHistory)
+        } catch (failure: Exception) {
+            show(failure.message ?: "Couldn't create backup")
+            null
+        } finally {
+            password.fill('\\u0000')
+        }
     }
 
     fun importBackup(blob: ByteArray, password: CharArray) {
-        runCatching { ProfileBackup.import(blob, password) }
-            .onSuccess { imported ->
-                update { ProfileBackup.merge(it, imported) }
-                show("Restored ${imported.size} profile(s). Imported profiles use fresh website storage.")
-            }
-            .onFailure { show(it.message ?: "Couldn't restore backup") }
+        try {
+            val imported = ProfileBackup.import(blob, password)
+            update { ProfileBackup.merge(it, imported) }
+            show("Restored ${imported.size} profile(s). Imported profiles use fresh website storage.")
+        } catch (failure: Exception) {
+            show(failure.message ?: "Couldn't restore backup")
+        } finally {
+            password.fill('\\u0000')
+        }
     }
 
     fun createIncognito() {
