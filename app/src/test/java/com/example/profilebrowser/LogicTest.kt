@@ -437,6 +437,12 @@ class LogicTest {
         assertNull(DomainRouting.profileForUrl(listOf(work, personal), "https://mail.work.example.com", work.id))
     }
 
+    @Test fun customTrackerRulesAllowOverridesAndBlockSubdomains() {
+        assertTrue(TrackerProtection.shouldBlock("https://ads.custom.example/script.js", listOf("custom.example")))
+        assertTrue(!TrackerProtection.shouldBlock("https://ads.custom.example/script.js", listOf("custom.example"), listOf("ads.custom.example")))
+        assertTrue(!TrackerProtection.shouldBlock("https://ordinary.example/page", listOf("ads.example")))
+    }
+
     @Test fun domainAssignmentsParseCommaSeparatedDomainsAndRejectInvalidEntries() {
         assertEquals(listOf("example.com", "docs.example.org"), DomainRouting.parseAssignments("Example.com, https://docs.example.org/path"))
         assertNull(DomainRouting.parseAssignments("example.com, not a domain"))
