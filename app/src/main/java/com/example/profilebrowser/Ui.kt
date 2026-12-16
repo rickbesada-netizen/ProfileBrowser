@@ -153,6 +153,13 @@ private fun ProfileList(
     checking: Boolean,
     onCheckUpdate: () -> Unit,
 ) {
+    var showFingerprintComparison by remember { mutableStateOf(false) }
+    var compareAId by remember(data.profiles.map { it.id }) {
+        mutableStateOf(data.profiles.firstOrNull()?.id.orEmpty())
+    }
+    var compareBId by remember(data.profiles.map { it.id }) {
+        mutableStateOf(data.profiles.getOrNull(1)?.id.orEmpty())
+    }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -163,6 +170,9 @@ private fun ProfileList(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Profiles", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                if (data.profiles.size >= 2) {
+                    TextButton(onClick = { showFingerprintComparison = true }) { Text("Compare") }
+                }
                 Button(onClick = { onEdit(BrowserProfile(name = "")) }) { Text("New profile") }
             }
         }
@@ -199,6 +209,106 @@ private fun ProfileList(
             }
         }
     }
+    if (showFingerprintComparison && data.profiles.size >= 2) {
+        FingerprintComparisonDialog(
+            profiles = data.profiles,
+            profileAId = compareAId,
+            profileBId = compareBId,
+            onProfileAChange = { compareAId = it },
+            onProfileBChange = { compareBId = it },
+            onDismiss = { showFingerprintComparison = false },
+        )
+    }
+}
+
+@Composable
+private fun FingerprintComparisonDialog(
+    profiles: List<BrowserProfile>,
+    profileAId: String,
+    profileBId: String,
+    onProfileAChange: (String) -> Unit,
+    onProfileBChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val profileA = profiles.firstOrNull { it.id == profileAId } ?: profiles.first()
+    val profileB = profiles.firstOrNull { it.id == profileBId } ?: profiles.getOrElse(1) { profiles.first() }
+    val valuesA = profileA.fingerprintSnapshot.associate { it.label to it.value }
+    val valuesB = profileB.fingerprintSnapshot.associate { it.label to it.value }
+    val labels = (profileA.fingerprintSnapshot.map { it.label } + profileB.fingerprintSnapshot.map { it.label })
+        .distinct()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Fingerprint comparison") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ChoiceField(
+                    "Profile A",
+                    "${profileA.name} · ${profileA.device.label}",
+                    profiles.map { "${it.name} · ${it.device.label}" to it.id },
+                    onProfileAChange,
+                )
+                ChoiceField(
+                    "Profile B",
+                    "${profileB.name} · ${profileB.device.label}",
+                    profiles.map { "${it.name} · ${it.device.label}" to it.id },
+                    onProfileBChange,
+                )
+                if (profileA.id == profileB.id) {
+                    Text("Choose two different profiles to compare.")
+                } else if (labels.isEmpty()) {
+                    Text("Run a fingerprint check in both profiles first. Each result is saved to that profile.")
+                } else {
+                    Text(
+                        "A matching value means both profiles exposed the same reading to their tested pages. It does not mean their full browser fingerprints are identical.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "Profile A checked: " + if (profileA.fingerprintSnapshotAt > 0) {
+                            java.text.DateFormat.getDateTimeInstance().format(java.util.Date(profileA.fingerprintSnapshotAt))
+                        } else "Not checked",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "Profile B checked: " + if (profileB.fingerprintSnapshotAt > 0) {
+                            java.text.DateFormat.getDateTimeInstance().format(java.util.Date(profileB.fingerprintSnapshotAt))
+                        } else "Not checked",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    labels.forEach { label ->
+                        val valueA = valuesA[label] ?: "Not checked"
+                        val valueB = valuesB[label] ?: "Not checked"
+                        val same = valueA == valueB && valueA != "Not checked"
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        when {
+                                            valueA == "Not checked" || valueB == "Not checked" -> "Incomplete"
+                                            same -> "Match"
+                                            else -> "Different"
+                                        },
+                                        color = when {
+                                            valueA == "Not checked" || valueB == "Not checked" -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            same -> MaterialTheme.colorScheme.error
+                                            else -> MaterialTheme.colorScheme.primary
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                                Text("A: $valueA", style = MaterialTheme.typography.bodySmall)
+                                Text("B: $valueB", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable
@@ -539,6 +649,17 @@ private fun BrowserScreen(
             onSaveProfile(updated)
         }
         recordedBlockedCount = session.blockedRequestCount
+    }
+    LaunchedEffect(session.fingerprintDiagnostics) {
+        if (session.fingerprintDiagnostics.isNotEmpty()) {
+            val snapshot = session.fingerprintDiagnostics.map { FingerprintValue(it.label, it.value) }
+            val updated = savedProfile.copy(
+                fingerprintSnapshot = snapshot,
+                fingerprintSnapshotAt = System.currentTimeMillis(),
+            )
+            savedProfile = updated
+            onSaveProfile(updated)
+        }
     }
     LaunchedEffect(session.activeTabId, session.url) {
         val currentUrl = session.url

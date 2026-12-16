@@ -59,12 +59,13 @@ Keep a backup of the keystore. Without the same key, installed copies can't be u
 - Android WebView Safe Browsing is enabled for known dangerous sites.
 - Each profile continues to use its own WebView storage profile for cookies and site data.
 - The privacy dashboard keeps lifetime tracker-block counts and observed tracker hosts separately for each profile, and can clear the active profile's cookies, website storage, cache and browsing history without deleting saved bookmarks.
-- The privacy dashboard can inspect the User-Agent, platform, Client Hints, language, timezone, screen, device capabilities and WebGL renderer exposed to the active page. This is a diagnostic snapshot, not proof of complete fingerprint resistance.
+- The privacy dashboard can inspect the User-Agent, platform, Client Hints, language, timezone, screen, device capabilities and WebGL renderer exposed to the active page. The last snapshot is saved per profile and can be compared from the profile list. This is a diagnostic snapshot, not proof of complete fingerprint resistance.
 - These are practical privacy protections, not a claim of complete anonymity or fingerprint resistance. WebView does not expose the same extension APIs as desktop Chromium, and sites may still observe ordinary device/browser characteristics.
 
 ## Known limits
 
 - **One profile open at a time, with multiple tabs inside that profile.** Tabs share that profile's cookies and storage. WebView's proxy setting covers the whole app.
+- **Fingerprint comparison only compares saved JavaScript-visible readings.** Run the same diagnostic page in both profiles for a more meaningful comparison; it cannot prove full fingerprint separation.
 - **Device presets are for compatibility testing, not privacy protection.** They change the user agent, client hints, page width,
   `screen` size, `devicePixelRatio`, touch points and `navigator.platform`. Canvas, WebGL, audio,
   fonts, language and time zone overrides only affect selected JavaScript-visible values and may be detectable, and so do CSS media queries for

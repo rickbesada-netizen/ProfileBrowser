@@ -59,6 +59,9 @@ data class FingerprintConfig(
 }
 
 @Serializable
+data class FingerprintValue(val label: String, val value: String)
+
+@Serializable
 data class Bookmark(val title: String, val url: String)
 
 @Serializable
@@ -85,6 +88,9 @@ data class BrowserProfile(
     /** Lifetime tracker-block count and observed hosts, stored separately for each profile. */
     val blockedTrackerRequests: Long = 0,
     val blockedTrackerHosts: List<String> = emptyList(),
+    /** Last JavaScript-visible fingerprint snapshot captured for this profile. */
+    val fingerprintSnapshot: List<FingerprintValue> = emptyList(),
+    val fingerprintSnapshotAt: Long = 0,
 )
 
 fun BrowserProfile.recordTrackerBlocks(requestCount: Int, hosts: List<String>): BrowserProfile {

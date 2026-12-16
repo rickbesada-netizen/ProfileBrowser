@@ -183,6 +183,24 @@ class LogicTest {
         assertEquals(FingerprintConfig(), decoded.fingerprint)
     }
 
+    @Test fun fingerprintSnapshotsPersistSeparatelyPerProfileAndOldProfilesLoad() {
+        val snapshot = listOf(
+            FingerprintValue("Platform", "Linux armv8l"),
+            FingerprintValue("Timezone", "Australia/Melbourne"),
+        )
+        val profile = BrowserProfile(name = "A", fingerprintSnapshot = snapshot, fingerprintSnapshotAt = 1234L)
+        val decoded = kotlinx.serialization.json.Json.decodeFromString<AppData>(
+            kotlinx.serialization.json.Json.encodeToString(AppData().upsert(profile))
+        ).profiles.single()
+        assertEquals(snapshot, decoded.fingerprintSnapshot)
+        assertEquals(1234L, decoded.fingerprintSnapshotAt)
+        assertTrue(BrowserProfile(name = "B").fingerprintSnapshot.isEmpty())
+        val old = """{"profiles":[{"id":"1","name":"A","storageId":"p_1"}]}"""
+        val oldProfile = kotlinx.serialization.json.Json.decodeFromString<AppData>(old).profiles.single()
+        assertTrue(oldProfile.fingerprintSnapshot.isEmpty())
+        assertEquals(0L, oldProfile.fingerprintSnapshotAt)
+    }
+
     @Test fun trackerReportsAccumulatePerProfileAndKeepUniqueHosts() {
         val profile = BrowserProfile(name = "A")
             .recordTrackerBlocks(3, listOf("Tracker.Example", "ads.example"))
