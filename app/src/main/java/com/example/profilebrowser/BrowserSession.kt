@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
 import android.view.ViewGroup
-import android.webkit.CookieManager
 import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
@@ -94,7 +93,7 @@ class BrowserSession(
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = true
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view, !blockThirdPartyCookies)
+        webProfile.cookieManager.setAcceptThirdPartyCookies(view, !blockThirdPartyCookies)
         WebProfiles.applyDevice(view, profile.device, profile.fingerprint)
         val tab = BrowserTab(UUID.randomUUID().toString(), view)
         view.webViewClient = Client(tab)
@@ -166,7 +165,7 @@ class BrowserSession(
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
         mimeType?.takeIf { it.isNotBlank() }?.let(request::setMimeType)
         userAgent?.takeIf { it.isNotBlank() }?.let { request.addRequestHeader("User-Agent", it) }
-        CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() }?.let {
+        webProfile.cookieManager.getCookie(url)?.takeIf { it.isNotBlank() }?.let {
             request.addRequestHeader("Cookie", it)
         }
         val manager = activity.getSystemService(DownloadManager::class.java)
@@ -184,7 +183,7 @@ class BrowserSession(
         blockTrackers = trackers
         blockThirdPartyCookies = thirdPartyCookies
         tabs.forEach { tab ->
-            CookieManager.getInstance().setAcceptThirdPartyCookies(tab.webView, !thirdPartyCookies)
+            webProfile.cookieManager.setAcceptThirdPartyCookies(tab.webView, !thirdPartyCookies)
         }
     }
 
