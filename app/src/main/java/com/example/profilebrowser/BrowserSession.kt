@@ -246,7 +246,7 @@ class BrowserSession(
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-            this@BrowserSession.url = url
+            tab.url = url
             tab.canGoBack = view.canGoBack()
             tab.canGoForward = view.canGoForward()
         }
