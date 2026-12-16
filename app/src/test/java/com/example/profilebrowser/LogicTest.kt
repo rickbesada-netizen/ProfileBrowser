@@ -421,4 +421,24 @@ class LogicTest {
         assertTrue(duplicate.savedSessions.isEmpty())
     }
 
+    @Test fun domainRoutingNormalisesDomainsAndMatchesSubdomains() {
+        assertEquals("example.com", DomainRouting.normaliseDomain("HTTPS://Example.COM/path"))
+        assertTrue(DomainRouting.matches("mail.example.com", "example.com"))
+        assertTrue(DomainRouting.matches("example.com", "example.com"))
+        assertTrue(!DomainRouting.matches("notexample.com", "example.com"))
+        assertTrue(!DomainRouting.matches("example.org", "example.com"))
+    }
+
+    @Test fun domainRoutingSelectsOnlyAnotherAssignedProfile() {
+        val work = BrowserProfile(name = "Work", assignedDomains = listOf("work.example.com"))
+        val personal = BrowserProfile(name = "Personal")
+        assertEquals(work.id, DomainRouting.profileForUrl(listOf(work, personal), "https://mail.work.example.com/inbox", personal.id)?.id)
+        assertNull(DomainRouting.profileForUrl(listOf(work, personal), "https://other.example.com", personal.id))
+        assertNull(DomainRouting.profileForUrl(listOf(work, personal), "https://mail.work.example.com", work.id))
+    }
+
+    @Test fun domainAssignmentsParseCommaSeparatedDomainsAndRejectInvalidEntries() {
+        assertEquals(listOf("example.com", "docs.example.org"), DomainRouting.parseAssignments("Example.com, https://docs.example.org/path"))
+        assertNull(DomainRouting.parseAssignments("example.com, not a domain"))
+    }
 }
