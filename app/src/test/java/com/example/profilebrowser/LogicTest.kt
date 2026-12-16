@@ -364,4 +364,27 @@ class LogicTest {
         assertTrue(kotlinx.serialization.json.Json.decodeFromString<AppData>(old).profiles.single().sitePermissions.isEmpty())
     }
 
+    @Test fun profilesCanBeOrganisedIntoIndependentGroups() {
+        val work = BrowserProfile(name = "Client A", profileGroup = "Work")
+        val personal = BrowserProfile(name = "Email", profileGroup = "Personal")
+        val data = AppData().upsert(work).upsert(personal)
+        assertEquals(listOf("Work", "Personal"), data.profiles.map { it.profileGroup })
+        assertNotEquals(data.profiles[0].storageId, data.profiles[1].storageId)
+    }
+
+    @Test fun profileGroupSurvivesSerializationAndEncryptedBackup() {
+        val profile = BrowserProfile(name = "Shop", profileGroup = "Shopping")
+        val decoded = kotlinx.serialization.json.Json.decodeFromString<AppData>(
+            kotlinx.serialization.json.Json.encodeToString(AppData().upsert(profile))
+        )
+        assertEquals("Shopping", decoded.profiles.single().profileGroup)
+        val restored = ProfileBackup.import(
+            ProfileBackup.export(AppData().upsert(profile), "group-password".toCharArray(), false),
+            "group-password".toCharArray(),
+        ).single()
+        assertEquals("Shopping", restored.profileGroup)
+        val old = """{"profiles":[{"id":"1","name":"Old","storageId":"p_1"}]}"""
+        assertEquals("General", kotlinx.serialization.json.Json.decodeFromString<AppData>(old).profiles.single().profileGroup)
+    }
+
 }
