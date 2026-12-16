@@ -103,3 +103,5 @@ Use **Duplicate** on a profile to copy its configuration (device preset, fingerp
 - **Expanded fingerprint diagnostics:** adds canvas, WebGL vendor/renderer/capabilities, audio API availability, storage, screen, language, network and other JavaScript-visible signals to the saved profile comparison.
 
 **Backup limitation:** Android WebView does not provide a supported API to export or restore cookies and origin storage. A backup therefore cannot restore website login sessions; it restores browser profile settings, bookmarks and optional visit history.
+
+- **Per-website permissions:** camera, microphone and location can be allowed for an exact website origin from the Privacy dashboard. A capability must be enabled both in the profile-wide permission settings and for that exact origin. New origins are denied by default; rules include the scheme and non-default port, and do not apply to sibling subdomains. Android runtime permissions are still required.

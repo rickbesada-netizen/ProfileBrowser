@@ -935,6 +935,11 @@ private fun BrowserScreen(
                     )
                     onSaveProfile(savedProfile)
                 },
+                onSitePermissionsChange = { rules ->
+                    session.updateSitePermissionRules(rules)
+                    savedProfile = savedProfile.copy(sitePermissions = rules)
+                    onSaveProfile(savedProfile)
+                },
                 onClearData = { confirmClearData = true },
             )
         } else {
@@ -1088,6 +1093,7 @@ private fun PrivacyDashboard(
     session: BrowserSession,
     profile: BrowserProfile,
     onPrivacyChange: (Boolean, Boolean) -> Unit,
+    onSitePermissionsChange: (List<SitePermissionRule>) -> Unit,
     onClearData: () -> Unit,
 ) {
     Column(
@@ -1160,6 +1166,74 @@ private fun PrivacyDashboard(
                         onCheckedChange = {
                             onPrivacyChange(session.blockTrackers, it)
                         },
+                    )
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Permissions for this website", style = MaterialTheme.typography.titleMedium)
+                val origin = session.currentOrigin
+                if (origin == null) {
+                    Text("Open a website to configure its camera, microphone and location access.")
+                } else {
+                    Text(origin, style = MaterialTheme.typography.bodySmall)
+                    val currentRule = session.sitePermissionRules.firstOrNull {
+                        SitePermissionRule.normaliseOrigin(it.origin) == origin
+                    } ?: SitePermissionRule(origin)
+                    Text(
+                        "Access is allowed only when both the profile-wide permission and this website's rule are enabled. New websites are denied by default.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Camera")
+                            Text("Allow this exact website origin to request the camera.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = currentRule.camera,
+                            enabled = profile.permissions.camera,
+                            onCheckedChange = { allowed ->
+                                val updated = session.sitePermissionRules.filterNot { SitePermissionRule.normaliseOrigin(it.origin) == origin } +
+                                    currentRule.copy(camera = allowed)
+                                onSitePermissionsChange(updated)
+                            },
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Microphone")
+                            Text("Allow this exact website origin to request the microphone.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = currentRule.microphone,
+                            enabled = profile.permissions.microphone,
+                            onCheckedChange = { allowed ->
+                                val updated = session.sitePermissionRules.filterNot { SitePermissionRule.normaliseOrigin(it.origin) == origin } +
+                                    currentRule.copy(microphone = allowed)
+                                onSitePermissionsChange(updated)
+                            },
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Location")
+                            Text("Allow this exact website origin to request location.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = currentRule.location,
+                            enabled = profile.permissions.location,
+                            onCheckedChange = { allowed ->
+                                val updated = session.sitePermissionRules.filterNot { SitePermissionRule.normaliseOrigin(it.origin) == origin } +
+                                    currentRule.copy(location = allowed)
+                                onSitePermissionsChange(updated)
+                            },
+                        )
+                    }
+                    Text(
+                        "Profile-wide permission switches remain the master controls. Turning one off blocks that capability on every website.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

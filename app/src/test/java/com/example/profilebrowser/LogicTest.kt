@@ -331,4 +331,37 @@ class LogicTest {
         assertNotNull(error)
     }
 
+    @Test fun sitePermissionOriginsAreNormalisedAndRejectNonWebSchemes() {
+        assertEquals("https://example.com", SitePermissionRule.normaliseOrigin("https://Example.com/path?q=1"))
+        assertEquals("https://example.com:8443", SitePermissionRule.normaliseOrigin("https://EXAMPLE.com:8443/login"))
+        assertEquals("http://example.com:8080", SitePermissionRule.normaliseOrigin("http://example.com:8080/"))
+        assertNull(SitePermissionRule.normaliseOrigin("file:///sdcard/test"))
+        assertNull(SitePermissionRule.normaliseOrigin("javascript:alert(1)"))
+        assertNull(SitePermissionRule.normaliseOrigin("not a url"))
+    }
+
+    @Test fun sitePermissionRulesDenyByDefaultAndGrantOnlyNamedCapabilities() {
+        val rule = SitePermissionRule("https://example.com", camera = true)
+        assertTrue(rule.allows("camera"))
+        assertTrue(!rule.allows("microphone"))
+        assertTrue(!rule.allows("location"))
+        assertTrue(!rule.allows("clipboard"))
+        assertTrue(!SitePermissionRule("https://other.example").allows("camera"))
+    }
+
+    @Test fun sitePermissionRulesPersistPerProfileAndOldProfilesRemainCompatible() {
+        val rules = listOf(
+            SitePermissionRule("https://camera.example", camera = true),
+            SitePermissionRule("https://maps.example", location = true),
+        )
+        val profile = BrowserProfile(name = "A", sitePermissions = rules)
+        val decoded = kotlinx.serialization.json.Json.decodeFromString<AppData>(
+            kotlinx.serialization.json.Json.encodeToString(AppData().upsert(profile))
+        ).profiles.single()
+        assertEquals(rules, decoded.sitePermissions)
+        assertTrue(BrowserProfile(name = "B").sitePermissions.isEmpty())
+        val old = """{"profiles":[{"id":"1","name":"A","storageId":"p_1"}]}"""
+        assertTrue(kotlinx.serialization.json.Json.decodeFromString<AppData>(old).profiles.single().sitePermissions.isEmpty())
+    }
+
 }
