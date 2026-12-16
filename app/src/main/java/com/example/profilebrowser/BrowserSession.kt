@@ -110,9 +110,6 @@ class BrowserSession(
         }
     }
 
-    private companion object {
-        val COOKIE_NAME_PATTERN = Regex("""^[!#$%&'*+.^_`|~0-9A-Za-z-]+$""")
-    }
     var sitePermissionRules by mutableStateOf(profile.sitePermissions)
         private set
     val progress: Int get() = activeTab.progress
@@ -640,5 +637,6 @@ class BrowserSession(
     companion object {
         const val WEB_PERMISSION_REQUEST = 731
         const val GEO_PERMISSION_REQUEST = 732
+        private val COOKIE_NAME_PATTERN = Regex("""^[!#$%&'*+.^_`|~0-9A-Za-z-]+$""")
     }
 }
