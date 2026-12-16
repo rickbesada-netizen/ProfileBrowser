@@ -209,6 +209,7 @@ data class AppData(
             bookmarks = emptyList(),
             history = emptyList(),
             savedSessions = emptyList(),
+            assignedDomains = emptyList(),
             blockedTrackerRequests = 0,
             blockedTrackerHosts = emptyList(),
             fingerprintSnapshot = emptyList(),
