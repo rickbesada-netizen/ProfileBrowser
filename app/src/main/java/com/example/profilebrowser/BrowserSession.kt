@@ -1,6 +1,8 @@
 package com.example.profilebrowser
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.app.DownloadManager
 import android.app.Activity
 import android.graphics.Bitmap
@@ -17,6 +19,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.URLUtil
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +80,10 @@ class BrowserSession(
         private set
     var fingerprintDiagnostics by mutableStateOf<List<FingerprintDiagnostic>>(emptyList())
         private set
+    private var pendingWebPermission: android.webkit.PermissionRequest? = null
+    private var pendingWebResources: Array<String> = emptyArray()
+    private var pendingWebAndroidPermissions: List<String> = emptyList()
+    private var pendingGeo: Pair<String, android.webkit.GeolocationPermissions.Callback>? = null
 
     /** Reads the fingerprint signals exposed to the currently loaded page. This is diagnostic only. */
     fun runFingerprintDiagnostics() {
@@ -263,6 +270,10 @@ class BrowserSession(
             onMessage("This download link type isn't supported")
             return
         }
+        if (!profile.permissions.downloads) {
+            onMessage("Downloads are disabled for this profile")
+            return
+        }
         if (profile.proxy != null) {
             onMessage("Downloads are disabled for proxy profiles to prevent bypassing your proxy")
             return
@@ -324,6 +335,23 @@ class BrowserSession(
         blockThirdPartyCookies = thirdPartyCookies
         tabs.forEach { tab ->
             webProfile.cookieManager.setAcceptThirdPartyCookies(tab.webView, !thirdPartyCookies)
+        }
+    }
+
+    fun onRuntimePermissionsResult(grantResults: IntArray) {
+        val webRequest = pendingWebPermission
+        if (webRequest != null) {
+            val granted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+            if (granted) webRequest.grant(pendingWebResources) else webRequest.deny()
+            pendingWebPermission = null
+            pendingWebResources = emptyArray()
+            pendingWebAndroidPermissions = emptyList()
+        }
+        val geo = pendingGeo
+        if (geo != null) {
+            val granted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+            geo.second.invoke(geo.first, granted, false)
+            pendingGeo = null
         }
     }
 
@@ -451,5 +479,65 @@ class BrowserSession(
             callback: ValueCallback<Array<Uri>>,
             params: FileChooserParams,
         ): Boolean = pickFiles(params, callback)
+
+        override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+            val required = mutableListOf<String>()
+            var allowed = true
+            request.resources.forEach { resource ->
+                when (resource) {
+                    android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE -> {
+                        if (profile.permissions.camera) required += Manifest.permission.CAMERA else allowed = false
+                    }
+                    android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE -> {
+                        if (profile.permissions.microphone) required += Manifest.permission.RECORD_AUDIO else allowed = false
+                    }
+                    else -> allowed = false
+                }
+            }
+            if (!allowed || request.resources.isEmpty()) {
+                request.deny()
+                onMessage("This profile blocks one or more requested website permissions")
+                return
+            }
+            val missing = required.distinct().filter {
+                ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing.isEmpty()) {
+                request.grant(request.resources)
+            } else {
+                pendingWebPermission?.deny()
+                pendingWebPermission = request
+                pendingWebResources = request.resources
+                pendingWebAndroidPermissions = required.distinct()
+                activity.requestPermissions(missing.toTypedArray(), WEB_PERMISSION_REQUEST)
+            }
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(
+            origin: String,
+            callback: android.webkit.GeolocationPermissions.Callback,
+        ) {
+            if (!profile.permissions.location) {
+                callback.invoke(origin, false, false)
+                onMessage("Location is blocked for this profile")
+                return
+            }
+            if (ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                callback.invoke(origin, true, false)
+            } else {
+                pendingGeo = origin to callback
+                activity.requestPermissions(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION),
+                    GEO_PERMISSION_REQUEST,
+                )
+            }
+        }
+    }
+
+    companion object {
+        const val WEB_PERMISSION_REQUEST = 731
+        const val GEO_PERMISSION_REQUEST = 732
     }
 }
