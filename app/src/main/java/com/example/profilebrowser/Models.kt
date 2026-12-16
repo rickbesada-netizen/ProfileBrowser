@@ -155,6 +155,9 @@ data class BrowserProfile(
     val sitePermissions: List<SitePermissionRule> = emptyList(),
     /** Domains that should open in this profile; subdomains are included. */
     val assignedDomains: List<String> = emptyList(),
+    /** User-managed tracker rules; allow rules take precedence over block rules. */
+    val customBlockedDomains: List<String> = emptyList(),
+    val customAllowedDomains: List<String> = emptyList(),
 )
 
 fun BrowserProfile.recordTrackerBlocks(requestCount: Int, hosts: List<String>): BrowserProfile {
