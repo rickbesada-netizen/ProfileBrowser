@@ -85,7 +85,7 @@ class LogicTest {
         val second = BrowserProfile(name = "Work copy")
         val data = AppData().upsert(first).upsert(second).duplicate(first.id)
         assertEquals("Work copy 2", data.profiles.last().name)
-        assertEquals(2, data.duplicate("missing").profiles.size)
+        assertEquals(data.profiles.size, data.duplicate("missing").profiles.size)
     }
 
     @Test fun profilesGetSeparateStorage() {
