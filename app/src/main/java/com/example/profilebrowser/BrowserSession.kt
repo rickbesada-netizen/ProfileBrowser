@@ -33,6 +33,8 @@ import java.util.UUID
 
 data class FingerprintDiagnostic(val label: String, val value: String)
 
+data class SiteCookie(val name: String)
+
 /** One independent page inside an open browser profile. */
 class BrowserTab internal constructor(val id: String, val webView: WebView) {
     var url by mutableStateOf("")
@@ -72,6 +74,45 @@ class BrowserSession(
     val webView: WebView get() = activeTab.webView
     val url: String get() = activeTab.url
     val currentOrigin: String? get() = SitePermissionRule.normaliseOrigin(url)
+
+    /** Lists cookie names visible to the active profile for the current website. Values stay hidden. */
+    fun currentSiteCookies(): List<SiteCookie> {
+        val target = url.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+            ?: return emptyList()
+        val header = webProfile.cookieManager.getCookie(target) ?: return emptyList()
+        return header.split(';')
+            .mapNotNull { part ->
+                val name = part.substringBefore('=').trim()
+                if (name.isNotEmpty() && COOKIE_NAME_PATTERN.matches(name)) SiteCookie(name) else null
+            }
+            .distinctBy { it.name }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    /**
+     * Best-effort deletion for a cookie at the current URL's default path.
+     * WebView does not expose cookie path/domain/HttpOnly metadata, so path-specific and
+     * HttpOnly cookies may require clearing the whole site's data instead.
+     */
+    fun removeCurrentSiteCookie(name: String, onComplete: (Boolean) -> Unit) {
+        if (!COOKIE_NAME_PATTERN.matches(name)) {
+            onComplete(false)
+            return
+        }
+        val target = url.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+        if (target == null) {
+            onComplete(false)
+            return
+        }
+        webProfile.cookieManager.setCookie(target, "$name=; Max-Age=0; Path=/") { success ->
+            webProfile.cookieManager.flush()
+            onComplete(success)
+        }
+    }
+
+    private companion object {
+        val COOKIE_NAME_PATTERN = Regex("""^[!#$%&'*+.^_`|~0-9A-Za-z-]+$""")
+    }
     var sitePermissionRules by mutableStateOf(profile.sitePermissions)
         private set
     val progress: Int get() = activeTab.progress
