@@ -87,7 +87,6 @@ class BrowserSession(
         private set
     private var pendingWebPermission: android.webkit.PermissionRequest? = null
     private var pendingWebResources: Array<String> = emptyArray()
-    private var pendingWebAndroidPermissions: List<String> = emptyList()
     private var pendingGeo: Pair<String, android.webkit.GeolocationPermissions.Callback>? = null
 
     /** Reads the fingerprint signals exposed to the currently loaded page. This is diagnostic only. */
@@ -339,20 +338,22 @@ class BrowserSession(
         }
     }
 
-    fun onRuntimePermissionsResult(grantResults: IntArray) {
-        val webRequest = pendingWebPermission
-        if (webRequest != null) {
-            val granted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-            if (granted) webRequest.grant(pendingWebResources) else webRequest.deny()
-            pendingWebPermission = null
-            pendingWebResources = emptyArray()
-            pendingWebAndroidPermissions = emptyList()
-        }
-        val geo = pendingGeo
-        if (geo != null) {
-            val granted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-            geo.second.invoke(geo.first, granted, false)
-            pendingGeo = null
+    fun onRuntimePermissionsResult(requestCode: Int, grantResults: IntArray) {
+        if (requestCode == WEB_PERMISSION_REQUEST) {
+            val webRequest = pendingWebPermission
+            if (webRequest != null) {
+                val granted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+                if (granted) webRequest.grant(pendingWebResources) else webRequest.deny()
+                pendingWebPermission = null
+                pendingWebResources = emptyArray()
+            }
+        } else if (requestCode == GEO_PERMISSION_REQUEST) {
+            val geo = pendingGeo
+            if (geo != null) {
+                val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+                geo.second.invoke(geo.first, granted, false)
+                pendingGeo = null
+            }
         }
     }
 
@@ -510,7 +511,6 @@ class BrowserSession(
                 pendingWebPermission?.deny()
                 pendingWebPermission = request
                 pendingWebResources = request.resources
-                pendingWebAndroidPermissions = required.distinct()
                 activity.requestPermissions(missing.toTypedArray(), WEB_PERMISSION_REQUEST)
             }
         }
@@ -525,13 +525,15 @@ class BrowserSession(
                 return
             }
             if (ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_COARSE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
             ) {
                 callback.invoke(origin, true, false)
             } else {
                 pendingGeo = origin to callback
                 activity.requestPermissions(
-                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION),
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                     GEO_PERMISSION_REQUEST,
                 )
             }
