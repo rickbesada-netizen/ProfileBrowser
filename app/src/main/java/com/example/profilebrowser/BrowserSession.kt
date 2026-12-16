@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.webkit.Profile
+import androidx.webkit.WebStorageCompat
+import androidx.webkit.WebViewFeature
 import java.util.UUID
 
 /** One independent page inside an open browser profile. */
@@ -176,6 +178,33 @@ class BrowserSession(
         runCatching { manager.enqueue(request) }
             .onSuccess { onMessage("Download started: $fileName") }
             .onFailure { onMessage("Couldn't start download: ${it.message ?: "unknown error"}") }
+    }
+
+    /**
+     * Clears website data only for this profile. The compatibility API also removes network
+     * cache and cookies; the fallback clears the same categories separately.
+     */
+    fun clearBrowsingData(onComplete: () -> Unit) {
+        tabs.forEach { tab ->
+            tab.webView.stopLoading()
+            tab.webView.clearHistory()
+            tab.webView.clearFormData()
+        }
+        val finish = {
+            tabs.forEach { it.webView.loadUrl("about:blank") }
+            webProfile.cookieManager.flush()
+            onComplete()
+            onMessage("Cleared cookies, site storage, cache and history for ${profile.name}")
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            WebStorageCompat.deleteBrowsingData(webProfile.webStorage, finish)
+        } else {
+            tabs.forEach { it.webView.clearCache(true) }
+            webProfile.cookieManager.removeAllCookies {
+                webProfile.webStorage.deleteAllData()
+                finish()
+            }
+        }
     }
 
     /** Apply privacy controls immediately to this active profile. */

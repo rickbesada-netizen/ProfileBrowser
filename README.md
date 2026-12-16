@@ -58,6 +58,7 @@ Keep a backup of the keystore. Without the same key, installed copies can't be u
 - HTTPS pages cannot load insecure HTTP subresources (mixed content is blocked).
 - Android WebView Safe Browsing is enabled for known dangerous sites.
 - Each profile continues to use its own WebView storage profile for cookies and site data.
+- The privacy dashboard can clear the active profile's cookies, website storage, cache and browsing history without deleting saved bookmarks.
 - These are practical privacy protections, not a claim of complete anonymity or fingerprint resistance. WebView does not expose the same extension APIs as desktop Chromium, and sites may still observe ordinary device/browser characteristics.
 
 ## Known limits

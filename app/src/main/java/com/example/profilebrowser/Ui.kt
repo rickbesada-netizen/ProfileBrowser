@@ -525,6 +525,7 @@ private fun BrowserScreen(
     var showHistory by remember { mutableStateOf(false) }
     var showSuggestions by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
+    var confirmClearData by remember { mutableStateOf(false) }
     var savedProfile by remember(session) { mutableStateOf(session.profile) }
     var bookmarks by remember(session) { mutableStateOf(session.profile.bookmarks) }
     var history by remember(session) { mutableStateOf(session.profile.history) }
@@ -672,6 +673,7 @@ private fun BrowserScreen(
                     )
                     onSaveProfile(savedProfile)
                 },
+                onClearData = { confirmClearData = true },
             )
         } else {
             val suggestions = (history.map { it.url } + bookmarks.map { it.url })
@@ -728,12 +730,37 @@ private fun BrowserScreen(
     }
 
     session.authRequest?.let { request -> key(request) { AuthDialog(session, request) } }
+    if (confirmClearData) {
+        AlertDialog(
+            onDismissRequest = { confirmClearData = false },
+            title = { Text("Clear profile browsing data?") },
+            text = {
+                Text(
+                    "This removes cookies, website storage, cached data and browsing history for ${session.profile.name}. Open tabs will be cleared. Saved bookmarks and proxy settings will remain."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearData = false
+                    session.clearBrowsingData {
+                        history = emptyList()
+                        savedProfile = savedProfile.copy(history = emptyList())
+                        onSaveProfile(savedProfile)
+                    }
+                }) { Text("Clear data") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearData = false }) { Text("Cancel") }
+            },
+        )
+    }
 }
 
 @Composable
 private fun PrivacyDashboard(
     session: BrowserSession,
     onPrivacyChange: (Boolean, Boolean) -> Unit,
+    onClearData: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -804,6 +831,18 @@ private fun PrivacyDashboard(
                     session.blockedHosts.forEach { host ->
                         Text(host, style = MaterialTheme.typography.bodyMedium)
                     }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Clear browsing data", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Remove cookies, website storage, cache and browsing history from this profile. Saved bookmarks stay available.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Button(onClick = onClearData, modifier = Modifier.fillMaxWidth()) {
+                    Text("Clear profile data")
                 }
             }
         }
