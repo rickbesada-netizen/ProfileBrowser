@@ -180,7 +180,7 @@ class MainActivity : FragmentActivity() {
         if (requestCode == BrowserSession.WEB_PERMISSION_REQUEST ||
             requestCode == BrowserSession.GEO_PERMISSION_REQUEST
         ) {
-            session?.onRuntimePermissionsResult(grantResults)
+            session?.onRuntimePermissionsResult(requestCode, grantResults)
             return
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
