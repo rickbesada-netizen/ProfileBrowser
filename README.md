@@ -77,7 +77,7 @@ Keep a backup of the keystore. Without the same key, installed copies can't be u
   can skip the proxy, and a closed profile's service worker could briefly outlive it.
 - **SOCKS5 logins don't work** in WebView. Use an HTTP proxy for those.
 - **Deleted data is erased on the next cold start** if the profile was used in the current run.
-- Profile-specific bookmarks and browsing history are available alongside back/forward navigation and refresh. History is kept separately per profile and can be cleared from the History menu. HTTP(S) downloads are supported for profiles without a proxy; downloads are deliberately blocked for proxied profiles because Android DownloadManager does not inherit WebView's proxy settings. Multiple tabs, camera, microphone and location are not built yet.
+- Profile-specific bookmarks and browsing history are available alongside back/forward navigation and refresh. History is kept separately per profile and can be cleared from the History menu. The built-in download manager supports history, progress, pause/resume and cancel, with HTTP proxy and unauthenticated SOCKS5 support. HTTPS proxies and authenticated SOCKS5 downloads are not supported. Camera, microphone and location can be allowed independently per profile, subject to Android runtime permission. Notification and clipboard preferences are stored per profile, but WebView does not expose complete per-site controls for them.
 - Plain `http://` is allowed so staging and LAN servers work.
 
 ## Before release
