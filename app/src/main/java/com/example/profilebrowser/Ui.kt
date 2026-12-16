@@ -232,18 +232,23 @@ private fun ProfileList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Profiles", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-                TextButton(onClick = { backupDialog = true }) { Text("Backup") }
-                TextButton(onClick = { restoreDialog = true }) { Text("Restore") }
-                if (data.profiles.size >= 2) {
-                    TextButton(onClick = { showFingerprintComparison = true }) { Text("Compare") }
+            Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Profiles", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                    Button(onClick = { onEdit(BrowserProfile(name = "")) }) { Text("New profile") }
                 }
-                TextButton(onClick = onCreateIncognito) { Text("Incognito") }
-                Button(onClick = { onEdit(BrowserProfile(name = "")) }) { Text("New profile") }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onCreateIncognito) { Text("Incognito") }
+                    TextButton(onClick = { backupDialog = true }) { Text("Backup") }
+                    TextButton(onClick = { restoreDialog = true }) { Text("Restore") }
+                    if (data.profiles.size >= 2) {
+                        TextButton(onClick = { showFingerprintComparison = true }) { Text("Compare") }
+                    }
+                }
             }
         }
         if (data.profiles.isEmpty()) {
