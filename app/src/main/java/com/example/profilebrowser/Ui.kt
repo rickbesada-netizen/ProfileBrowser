@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +68,8 @@ fun AppUi(
     onClose: () -> Unit,
     onUnlock: () -> Unit,
     onToggleLock: (Boolean) -> Unit,
+    onExportBackup: (CharArray, Boolean) -> Unit,
+    onImportBackup: (CharArray) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -109,6 +112,8 @@ fun AppUi(
                         onDuplicate = { viewModel.duplicate(it.id) },
                         onCreateIncognito = viewModel::createIncognito,
                         onToggleLock = onToggleLock,
+                        onExportBackup = onExportBackup,
+                        onImportBackup = onImportBackup,
                         checking = state.checkingUpdate,
                         onCheckUpdate = { viewModel.checkForUpdate(manual = true) },
                     )
@@ -134,6 +139,52 @@ fun AppUi(
 }
 
 @Composable
+private fun ProfileBackupDialog(
+    title: String,
+    confirmLabel: String,
+    includeHistoryOption: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String, Boolean) -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    var includeHistory by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Your backup is encrypted with this password. Keep it safe; it cannot be recovered.")
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Backup password (8+ characters)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                if (includeHistoryOption) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = includeHistory, onCheckedChange = { includeHistory = it })
+                        Text("Include browsing history")
+                    }
+                }
+                Text(
+                    "Bookmarks and profile settings are included. Android WebView does not allow exporting cookies or website sign-in storage.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(password, includeHistory) },
+                enabled = password.length >= 8,
+            ) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
 private fun LockScreen(onUnlock: () -> Unit) {
     LaunchedEffect(Unit) { onUnlock() }
     Column(
@@ -154,10 +205,14 @@ private fun ProfileList(
     onDuplicate: (BrowserProfile) -> Unit,
     onCreateIncognito: () -> Unit,
     onToggleLock: (Boolean) -> Unit,
+    onExportBackup: (CharArray, Boolean) -> Unit,
+    onImportBackup: (CharArray) -> Unit,
     checking: Boolean,
     onCheckUpdate: () -> Unit,
 ) {
     var showFingerprintComparison by remember { mutableStateOf(false) }
+    var backupDialog by remember { mutableStateOf(false) }
+    var restoreDialog by remember { mutableStateOf(false) }
     var compareAId by remember(data.profiles.map { it.id }) {
         mutableStateOf(data.profiles.firstOrNull()?.id.orEmpty())
     }
@@ -174,6 +229,8 @@ private fun ProfileList(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Profiles", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                TextButton(onClick = { backupDialog = true }) { Text("Backup") }
+                TextButton(onClick = { restoreDialog = true }) { Text("Restore") }
                 if (data.profiles.size >= 2) {
                     TextButton(onClick = { showFingerprintComparison = true }) { Text("Compare") }
                 }
@@ -226,6 +283,30 @@ private fun ProfileList(
             onProfileAChange = { compareAId = it },
             onProfileBChange = { compareBId = it },
             onDismiss = { showFingerprintComparison = false },
+        )
+    }
+    if (backupDialog) {
+        ProfileBackupDialog(
+            title = "Create encrypted backup",
+            confirmLabel = "Save backup",
+            includeHistoryOption = true,
+            onDismiss = { backupDialog = false },
+            onConfirm = { password, includeHistory ->
+                backupDialog = false
+                onExportBackup(password.toCharArray(), includeHistory)
+            },
+        )
+    }
+    if (restoreDialog) {
+        ProfileBackupDialog(
+            title = "Restore encrypted backup",
+            confirmLabel = "Choose backup file",
+            includeHistoryOption = false,
+            onDismiss = { restoreDialog = false },
+            onConfirm = { password, _ ->
+                restoreDialog = false
+                onImportBackup(password.toCharArray())
+            },
         )
     }
 }
