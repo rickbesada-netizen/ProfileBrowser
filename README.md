@@ -92,3 +92,14 @@ code shrinking, and check Google Play's current target SDK requirement.
 ### Duplicate profiles
 
 Use **Duplicate** on a profile to copy its configuration (device preset, fingerprint settings, start page and proxy) into a new profile. The duplicate receives a new profile ID and a fresh WebView storage ID, so it does not share cookies, logins, cache or site storage with the original. Bookmarks, history, tracker totals and fingerprint snapshots are intentionally not copied.
+
+
+## Advanced profile tools
+
+- **Temporary incognito profiles:** create from the profile list. Closing one clears its cookies, website storage, cache, history and temporary downloads. Any temporary profile left behind by a process restart is removed at the next launch.
+- **Encrypted backup and restore:** use Backup or Restore on the profile list. Backups use PBKDF2-HMAC-SHA256 and AES-256-GCM with a password you choose. Profile configuration and bookmarks are included; browsing history is optional. Imported profiles receive new IDs and clean WebView storage.
+- **Website permissions:** each profile stores separate camera, microphone, location, notification, clipboard and download preferences. Camera, microphone, location and download rules are enforced where Android WebView exposes the required controls. Notification and clipboard settings are stored, but WebView does not expose complete per-site controls for these capabilities.
+- **Download manager:** history and progress are stored per profile, with pause, resume and cancel controls. HTTP proxy and unauthenticated SOCKS5 downloads use an explicit proxy connection and never fall back to direct traffic. HTTPS proxies and authenticated SOCKS5 downloads are not currently supported. Files are stored in the app-specific Downloads folder. A protected download resumed after restarting the app may need the user to sign in again.
+- **Expanded fingerprint diagnostics:** adds canvas, WebGL vendor/renderer/capabilities, audio API availability, storage, screen, language, network and other JavaScript-visible signals to the saved profile comparison.
+
+**Backup limitation:** Android WebView does not provide a supported API to export or restore cookies and origin storage. A backup therefore cannot restore website login sessions; it restores browser profile settings, bookmarks and optional visit history.
