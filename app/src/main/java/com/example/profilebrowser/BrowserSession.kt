@@ -59,6 +59,9 @@ class BrowserSession(
     private lateinit var webProfile: Profile
     private val downloadEngine = ProfileDownloadEngine(activity, profile)
     val downloads get() = downloadEngine.items
+    fun pauseDownload(id: String) = downloadEngine.pause(id)
+    fun resumeDownload(id: String) = downloadEngine.resume(id)
+    fun cancelDownload(id: String) = downloadEngine.cancel(id)
     var tabs by mutableStateOf<List<BrowserTab>>(emptyList())
         private set
     var activeTabId by mutableStateOf("")
@@ -257,10 +260,7 @@ class BrowserSession(
         activeTabId = tabs.last().id
     }
 
-    /**
-     * DownloadManager does not inherit WebView's per-app proxy configuration. Downloads are
-     * therefore deliberately refused for proxied profiles rather than silently leaking direct.
-     */
+    /** Enqueue a download using the profile's own proxy and cookies. */
     private fun startDownload(
         url: String,
         userAgent: String?,
