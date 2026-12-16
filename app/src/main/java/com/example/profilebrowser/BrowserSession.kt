@@ -57,6 +57,8 @@ class BrowserSession(
     class AuthRequest(val host: String, val realm: String, val handler: HttpAuthHandler)
 
     private lateinit var webProfile: Profile
+    private val downloadEngine = ProfileDownloadEngine(activity, profile)
+    val downloads get() = downloadEngine.items
     var tabs by mutableStateOf<List<BrowserTab>>(emptyList())
         private set
     var activeTabId by mutableStateOf("")
@@ -274,32 +276,18 @@ class BrowserSession(
             onMessage("Downloads are disabled for this profile")
             return
         }
-        if (profile.proxy != null) {
-            onMessage("Downloads are disabled for proxy profiles to prevent bypassing your proxy")
-            return
-        }
         val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
             .replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")
             .take(120)
             .ifBlank { "download" }
-        val request = DownloadManager.Request(uri)
-            .setTitle(fileName)
-            .setDescription("Downloading with Profile Browser")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-        mimeType?.takeIf { it.isNotBlank() }?.let(request::setMimeType)
-        userAgent?.takeIf { it.isNotBlank() }?.let { request.addRequestHeader("User-Agent", it) }
-        webProfile.cookieManager.getCookie(url)?.takeIf { it.isNotBlank() }?.let {
-            request.addRequestHeader("Cookie", it)
-        }
-        val manager = activity.getSystemService(DownloadManager::class.java)
-        if (manager == null) {
-            onMessage("Android downloads aren't available on this device")
-            return
-        }
-        runCatching { manager.enqueue(request) }
-            .onSuccess { onMessage("Download started: $fileName") }
-            .onFailure { onMessage("Couldn't start download: ${it.message ?: "unknown error"}") }
+        downloadEngine.enqueue(
+            url = url,
+            fileName = fileName,
+            mimeType = mimeType,
+            userAgent = userAgent,
+            cookie = webProfile.cookieManager.getCookie(url),
+        )
+        onMessage("Download added to the profile download manager")
     }
 
     /**
