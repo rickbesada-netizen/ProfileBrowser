@@ -139,6 +139,14 @@ fun AppUi(
 }
 
 @Composable
+private fun PermissionSwitch(label: String, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = enabled, onCheckedChange = onChange)
+    }
+}
+
+@Composable
 private fun ProfileBackupDialog(
     title: String,
     confirmLabel: String,
@@ -427,6 +435,7 @@ private fun EditScreen(
     var port by remember { mutableStateOf(initial.proxy?.port?.toString().orEmpty()) }
     var username by remember { mutableStateOf(initial.proxy?.username.orEmpty()) }
     var password by remember { mutableStateOf(initial.proxy?.password.orEmpty()) }
+    var permissions by remember { mutableStateOf(initial.permissions) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
@@ -449,7 +458,7 @@ private fun EditScreen(
         if (error == null) {
             onSave(initial.copy(
                 name = name.trim(), startUrl = startUrl.trim(), proxy = proxy,
-                device = device, fingerprint = fingerprint,
+                device = device, fingerprint = fingerprint, permissions = permissions,
             ))
         }
     }
@@ -548,6 +557,18 @@ private fun EditScreen(
                 Field("Password (optional)", password, { password = it }, KeyboardType.Password)
             }
         }
+        Text("Website permissions · this profile", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "These defaults are separate for each profile. Camera, microphone and location are only granted when both the profile and Android allow them. WebView does not expose full per-site controls for notifications or clipboard.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        PermissionSwitch("Camera", permissions.camera) { permissions = permissions.copy(camera = it) }
+        PermissionSwitch("Microphone", permissions.microphone) { permissions = permissions.copy(microphone = it) }
+        PermissionSwitch("Location", permissions.location) { permissions = permissions.copy(location = it) }
+        PermissionSwitch("Notifications (WebView support limited)", permissions.notifications) { permissions = permissions.copy(notifications = it) }
+        PermissionSwitch("Clipboard (WebView support limited)", permissions.clipboard) { permissions = permissions.copy(clipboard = it) }
+        PermissionSwitch("Downloads", permissions.downloads) { permissions = permissions.copy(downloads = it) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = ::submit) { Text("Save") }
