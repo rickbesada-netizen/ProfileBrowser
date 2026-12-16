@@ -107,6 +107,7 @@ fun AppUi(
                         onOpen = onOpen,
                         onEdit = { editing = it },
                         onDuplicate = { viewModel.duplicate(it.id) },
+                        onCreateIncognito = viewModel::createIncognito,
                         onToggleLock = onToggleLock,
                         checking = state.checkingUpdate,
                         onCheckUpdate = { viewModel.checkForUpdate(manual = true) },
@@ -151,6 +152,7 @@ private fun ProfileList(
     onOpen: (BrowserProfile) -> Unit,
     onEdit: (BrowserProfile) -> Unit,
     onDuplicate: (BrowserProfile) -> Unit,
+    onCreateIncognito: () -> Unit,
     onToggleLock: (Boolean) -> Unit,
     checking: Boolean,
     onCheckUpdate: () -> Unit,
@@ -175,6 +177,7 @@ private fun ProfileList(
                 if (data.profiles.size >= 2) {
                     TextButton(onClick = { showFingerprintComparison = true }) { Text("Compare") }
                 }
+                TextButton(onClick = onCreateIncognito) { Text("Incognito") }
                 Button(onClick = { onEdit(BrowserProfile(name = "")) }) { Text("New profile") }
             }
         }
@@ -185,7 +188,10 @@ private fun ProfileList(
             Card(Modifier.fillMaxWidth().clickable(onClickLabel = "Open") { onOpen(profile) }) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            profile.name + if (profile.incognito) " · TEMPORARY" else "",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                         Text(
                             profile.device.title + " · " +
                                 (profile.proxy?.let { "${it.type.label} ${it.host}:${it.port}" } ?: "No proxy"),
