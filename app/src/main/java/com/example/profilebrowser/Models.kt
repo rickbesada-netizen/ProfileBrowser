@@ -73,6 +73,34 @@ data class ProfilePermissions(
 )
 
 @Serializable
+data class SitePermissionRule(
+    /** Exact web origin, including a non-default port where present. */
+    val origin: String,
+    val camera: Boolean = false,
+    val microphone: Boolean = false,
+    val location: Boolean = false,
+) {
+    fun allows(capability: String): Boolean = when (capability) {
+        "camera" -> camera
+        "microphone" -> microphone
+        "location" -> location
+        else -> false
+    }
+
+    companion object {
+        fun normaliseOrigin(raw: String): String? = runCatching {
+            val uri = java.net.URI(raw)
+            val scheme = uri.scheme?.lowercase() ?: return null
+            val host = uri.host?.lowercase()?.trimEnd('.') ?: return null
+            if (scheme !in setOf("http", "https")) return null
+            val port = uri.port
+            val suffix = if (port >= 0 && !((scheme == "http" && port == 80) || (scheme == "https" && port == 443))) ":$port" else ""
+            "$scheme://$host$suffix"
+        }.getOrNull()
+    }
+}
+
+@Serializable
 data class Bookmark(val title: String, val url: String)
 
 @Serializable
@@ -106,6 +134,8 @@ data class BrowserProfile(
     val incognito: Boolean = false,
     /** Website capability policy, independent for each profile. */
     val permissions: ProfilePermissions = ProfilePermissions(),
+    /** Per-origin allow rules. A capability is denied unless explicitly allowed here and globally. */
+    val sitePermissions: List<SitePermissionRule> = emptyList(),
 )
 
 fun BrowserProfile.recordTrackerBlocks(requestCount: Int, hosts: List<String>): BrowserProfile {
