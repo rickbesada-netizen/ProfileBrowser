@@ -95,11 +95,12 @@ class ProfileDownloadEngine(context: Context, private val profile: BrowserProfil
     fun enqueue(url: String, fileName: String, mimeType: String?, userAgent: String?, cookie: String?) {
         val directory = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: File(appContext.filesDir, "downloads")
-        if (!directory.exists()) directory.mkdirs()
+        val profileDirectory = File(directory, profile.id)
+        if (!profileDirectory.exists()) profileDirectory.mkdirs()
         val safeName = fileName.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_").take(120).ifBlank { "download" }
         val item = ProfileDownload(
             UUID.randomUUID().toString(), url, safeName,
-            File(directory, safeName).absolutePath, mimeType, userAgent,
+            File(profileDirectory, safeName).absolutePath, mimeType, userAgent,
         )
         items.add(0, item)
         requests[item.id] = DownloadRequest(url, safeName, mimeType, userAgent, cookie)
@@ -226,7 +227,15 @@ class ProfileDownloadEngine(context: Context, private val profile: BrowserProfil
         preferences.edit().putString(profile.id, Json.encodeToString(records)).apply()
     }
 
+    fun eraseTemporaryDownloads() {
+        jobs.values.forEach { it.cancel(CancellationException("Temporary profile closed")) }
+        items.forEach { File(it.filePath).delete() }
+        items.clear()
+        preferences.edit().remove(profile.id).apply()
+        scope.cancel()
+    }
+
     fun dispose() {
-        // Downloads deliberately continue if the browser tab is closed.
+        // Regular-profile downloads deliberately continue if the browser tab is closed.
     }
 }
