@@ -1092,7 +1092,12 @@ private fun BrowserScreen(
                 TextButton(
                     enabled = sessionName.isNotBlank(),
                     onClick = {
-                        val savedTabs = session.tabs.map { tab ->
+                        val safeTabPairs = session.tabs.withIndex()
+                            .filter { (_, tab) ->
+                                tab.url.isBlank() || tab.url.startsWith("https://", true) || tab.url.startsWith("http://", true)
+                            }
+                            .take(30)
+                        val savedTabs = safeTabPairs.map { (_, tab) ->
                             SavedBrowserTab(
                                 title = tab.webView.title?.takeIf { it.isNotBlank() } ?: tab.url.ifBlank { "New tab" },
                                 url = tab.url,
@@ -1101,7 +1106,7 @@ private fun BrowserScreen(
                         val saved = SavedBrowserSession(
                             name = sessionName.trim(),
                             tabs = savedTabs,
-                            activeTabIndex = session.tabs.indexOfFirst { it.id == session.activeTabId }.coerceAtLeast(0),
+                            activeTabIndex = safeTabPairs.indexOfFirst { it.value.id == session.activeTabId }.coerceAtLeast(0),
                         )
                         savedProfile = savedProfile.copy(
                             savedSessions = (listOf(saved) + savedProfile.savedSessions).take(30),
