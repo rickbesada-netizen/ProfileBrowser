@@ -53,6 +53,8 @@ class BrowserSession(
     private val pickFiles: (WebChromeClient.FileChooserParams, ValueCallback<Array<Uri>>) -> Boolean,
     private val onMessage: (String) -> Unit,
     private val onCrashed: () -> Unit,
+    private val resolveProfileForUrl: (String) -> BrowserProfile? = { null },
+    private val onRouteToProfile: (BrowserProfile) -> Unit = {},
 ) {
     class AuthRequest(val host: String, val realm: String, val handler: HttpAuthHandler)
 
@@ -244,13 +246,17 @@ class BrowserSession(
         return tab
     }
 
-    fun load(input: String) = webView.loadUrl(UrlInput.toUrl(input))
+    fun load(input: String) {
+        val target = UrlInput.toUrl(input)
+        val routed = resolveProfileForUrl(target)
+        if (routed != null) onRouteToProfile(routed) else webView.loadUrl(target)
+    }
 
     fun newTab(input: String = "") {
         val tab = createTab()
         tabs = tabs + tab
         activeTabId = tab.id
-        if (input.isNotBlank()) tab.webView.loadUrl(UrlInput.toUrl(input))
+        if (input.isNotBlank()) load(input)
     }
 
     fun selectTab(id: String) {
@@ -465,6 +471,13 @@ class BrowserSession(
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val target = request.url.toString()
+            if (request.isForMainFrame && UrlInput.isWeb(target)) {
+                val routed = resolveProfileForUrl(target)
+                if (routed != null) {
+                    onRouteToProfile(routed)
+                    return true
+                }
+            }
             if (UrlInput.isWeb(target) || target == "about:blank") return false
             // intent:, market: and similar links would leave this profile, so they are blocked.
             if (request.isForMainFrame) onMessage("Blocked a link to another app")
