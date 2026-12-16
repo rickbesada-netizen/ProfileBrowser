@@ -785,7 +785,6 @@ private fun BrowserScreen(
     var showDownloads by remember { mutableStateOf(false) }
     var showSuggestions by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
-    var showSessions by remember { mutableStateOf(false) }
     var saveSessionDialog by remember { mutableStateOf(false) }
     var sessionName by remember { mutableStateOf("My session") }
     var confirmClearData by remember { mutableStateOf(false) }
@@ -936,17 +935,10 @@ private fun BrowserScreen(
                             text = { Text("Close current tab") },
                             onClick = { showTabs = false; session.closeActiveTab(onClose) },
                         )
-                    }
-                }
-                Box {
-                    TextButton(onClick = { showSessions = true }) {
-                        Text("Sessions ${savedProfile.savedSessions.size}")
-                    }
-                    DropdownMenu(expanded = showSessions, onDismissRequest = { showSessions = false }) {
                         DropdownMenuItem(
                             text = { Text("Save current tabs…") },
                             onClick = {
-                                showSessions = false
+                                showTabs = false
                                 sessionName = "Session ${savedProfile.savedSessions.size + 1}"
                                 saveSessionDialog = true
                             },
@@ -954,7 +946,7 @@ private fun BrowserScreen(
                         if (savedProfile.savedSessions.isEmpty()) {
                             DropdownMenuItem(
                                 text = { Text("No saved sessions yet") },
-                                onClick = { showSessions = false },
+                                onClick = { showTabs = false },
                                 enabled = false,
                             )
                         } else {
@@ -967,7 +959,7 @@ private fun BrowserScreen(
                                         }
                                     },
                                     onClick = {
-                                        showSessions = false
+                                        showTabs = false
                                         session.restoreTabs(saved)
                                     },
                                 )
@@ -978,7 +970,7 @@ private fun BrowserScreen(
                                             savedSessions = savedProfile.savedSessions.filterNot { it.id == saved.id },
                                         )
                                         onSaveProfile(savedProfile)
-                                        showSessions = false
+                                        showTabs = false
                                     },
                                 )
                             }
