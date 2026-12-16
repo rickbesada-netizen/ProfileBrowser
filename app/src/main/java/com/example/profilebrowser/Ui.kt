@@ -932,3 +932,10 @@ private fun AuthDialog(session: BrowserSession, request: BrowserSession.AuthRequ
                 Field("Username", username, { username = it })
                 Field("Password", password, { password = it }, KeyboardType.Password)
             }
+        },
+        confirmButton = {
+            TextButton(onClick = { session.answerAuth(username, password) }) { Text("Sign in") }
+        },
+        dismissButton = { TextButton(onClick = session::cancelAuth) { Text("Cancel") } },
+    )
+}
