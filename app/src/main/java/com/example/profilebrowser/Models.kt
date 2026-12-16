@@ -61,6 +61,17 @@ data class FingerprintConfig(
 @Serializable
 data class FingerprintValue(val label: String, val value: String)
 
+/** Per-profile website permission defaults. Sensitive capabilities are denied until enabled. */
+@Serializable
+data class ProfilePermissions(
+    val camera: Boolean = false,
+    val microphone: Boolean = false,
+    val location: Boolean = false,
+    val notifications: Boolean = false,
+    val clipboard: Boolean = false,
+    val downloads: Boolean = true,
+)
+
 @Serializable
 data class Bookmark(val title: String, val url: String)
 
@@ -91,6 +102,10 @@ data class BrowserProfile(
     /** Last JavaScript-visible fingerprint snapshot captured for this profile. */
     val fingerprintSnapshot: List<FingerprintValue> = emptyList(),
     val fingerprintSnapshotAt: Long = 0,
+    /** Temporary profiles are deleted, including their WebView storage, when closed. */
+    val incognito: Boolean = false,
+    /** Website capability policy, independent for each profile. */
+    val permissions: ProfilePermissions = ProfilePermissions(),
 )
 
 fun BrowserProfile.recordTrackerBlocks(requestCount: Int, hosts: List<String>): BrowserProfile {
@@ -162,4 +177,13 @@ data class AppData(
     }
 
     fun erased(storageIds: Set<String>): AppData = copy(pendingErase = pendingErase - storageIds)
+
+    /** A process restart is also a close event for temporary profiles. */
+    fun removeTemporaryProfiles(): AppData {
+        val temporary = profiles.filter { it.incognito }
+        return copy(
+            profiles = profiles.filterNot { it.incognito },
+            pendingErase = pendingErase + temporary.map { it.storageId },
+        )
+    }
 }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +68,8 @@ fun AppUi(
     onClose: () -> Unit,
     onUnlock: () -> Unit,
     onToggleLock: (Boolean) -> Unit,
+    onExportBackup: (CharArray, Boolean) -> Unit,
+    onImportBackup: (CharArray) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -107,7 +110,10 @@ fun AppUi(
                         onOpen = onOpen,
                         onEdit = { editing = it },
                         onDuplicate = { viewModel.duplicate(it.id) },
+                        onCreateIncognito = viewModel::createIncognito,
                         onToggleLock = onToggleLock,
+                        onExportBackup = onExportBackup,
+                        onImportBackup = onImportBackup,
                         checking = state.checkingUpdate,
                         onCheckUpdate = { viewModel.checkForUpdate(manual = true) },
                     )
@@ -133,6 +139,60 @@ fun AppUi(
 }
 
 @Composable
+private fun PermissionSwitch(label: String, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = enabled, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun ProfileBackupDialog(
+    title: String,
+    confirmLabel: String,
+    includeHistoryOption: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String, Boolean) -> Unit,
+) {
+    var password by remember { mutableStateOf("") }
+    var includeHistory by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Your backup is encrypted with this password. Keep it safe; it cannot be recovered.")
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Backup password (8+ characters)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                )
+                if (includeHistoryOption) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = includeHistory, onCheckedChange = { includeHistory = it })
+                        Text("Include browsing history")
+                    }
+                }
+                Text(
+                    "Bookmarks and profile settings are included. Android WebView does not allow exporting cookies or website sign-in storage.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(password, includeHistory) },
+                enabled = password.length >= 8,
+            ) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
 private fun LockScreen(onUnlock: () -> Unit) {
     LaunchedEffect(Unit) { onUnlock() }
     Column(
@@ -151,11 +211,16 @@ private fun ProfileList(
     onOpen: (BrowserProfile) -> Unit,
     onEdit: (BrowserProfile) -> Unit,
     onDuplicate: (BrowserProfile) -> Unit,
+    onCreateIncognito: () -> Unit,
     onToggleLock: (Boolean) -> Unit,
+    onExportBackup: (CharArray, Boolean) -> Unit,
+    onImportBackup: (CharArray) -> Unit,
     checking: Boolean,
     onCheckUpdate: () -> Unit,
 ) {
     var showFingerprintComparison by remember { mutableStateOf(false) }
+    var backupDialog by remember { mutableStateOf(false) }
+    var restoreDialog by remember { mutableStateOf(false) }
     var compareAId by remember(data.profiles.map { it.id }) {
         mutableStateOf(data.profiles.firstOrNull()?.id.orEmpty())
     }
@@ -167,15 +232,23 @@ private fun ProfileList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Profiles", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-                if (data.profiles.size >= 2) {
-                    TextButton(onClick = { showFingerprintComparison = true }) { Text("Compare") }
+            Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Profiles", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                    Button(onClick = { onEdit(BrowserProfile(name = "")) }) { Text("New profile") }
                 }
-                Button(onClick = { onEdit(BrowserProfile(name = "")) }) { Text("New profile") }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onCreateIncognito) { Text("Incognito") }
+                    TextButton(onClick = { backupDialog = true }) { Text("Backup") }
+                    TextButton(onClick = { restoreDialog = true }) { Text("Restore") }
+                    if (data.profiles.size >= 2) {
+                        TextButton(onClick = { showFingerprintComparison = true }) { Text("Compare") }
+                    }
+                }
             }
         }
         if (data.profiles.isEmpty()) {
@@ -185,7 +258,10 @@ private fun ProfileList(
             Card(Modifier.fillMaxWidth().clickable(onClickLabel = "Open") { onOpen(profile) }) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            profile.name + if (profile.incognito) " · TEMPORARY" else "",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                         Text(
                             profile.device.title + " · " +
                                 (profile.proxy?.let { "${it.type.label} ${it.host}:${it.port}" } ?: "No proxy"),
@@ -220,6 +296,30 @@ private fun ProfileList(
             onProfileAChange = { compareAId = it },
             onProfileBChange = { compareBId = it },
             onDismiss = { showFingerprintComparison = false },
+        )
+    }
+    if (backupDialog) {
+        ProfileBackupDialog(
+            title = "Create encrypted backup",
+            confirmLabel = "Save backup",
+            includeHistoryOption = true,
+            onDismiss = { backupDialog = false },
+            onConfirm = { password, includeHistory ->
+                backupDialog = false
+                onExportBackup(password.toCharArray(), includeHistory)
+            },
+        )
+    }
+    if (restoreDialog) {
+        ProfileBackupDialog(
+            title = "Restore encrypted backup",
+            confirmLabel = "Choose backup file",
+            includeHistoryOption = false,
+            onDismiss = { restoreDialog = false },
+            onConfirm = { password, _ ->
+                restoreDialog = false
+                onImportBackup(password.toCharArray())
+            },
         )
     }
 }
@@ -340,6 +440,7 @@ private fun EditScreen(
     var port by remember { mutableStateOf(initial.proxy?.port?.toString().orEmpty()) }
     var username by remember { mutableStateOf(initial.proxy?.username.orEmpty()) }
     var password by remember { mutableStateOf(initial.proxy?.password.orEmpty()) }
+    var permissions by remember { mutableStateOf(initial.permissions) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
@@ -362,7 +463,7 @@ private fun EditScreen(
         if (error == null) {
             onSave(initial.copy(
                 name = name.trim(), startUrl = startUrl.trim(), proxy = proxy,
-                device = device, fingerprint = fingerprint,
+                device = device, fingerprint = fingerprint, permissions = permissions,
             ))
         }
     }
@@ -461,6 +562,18 @@ private fun EditScreen(
                 Field("Password (optional)", password, { password = it }, KeyboardType.Password)
             }
         }
+        Text("Website permissions · this profile", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "These defaults are separate for each profile. Camera, microphone and location are only granted when both the profile and Android allow them. WebView does not expose full per-site controls for notifications or clipboard.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        PermissionSwitch("Camera", permissions.camera) { permissions = permissions.copy(camera = it) }
+        PermissionSwitch("Microphone", permissions.microphone) { permissions = permissions.copy(microphone = it) }
+        PermissionSwitch("Location", permissions.location) { permissions = permissions.copy(location = it) }
+        PermissionSwitch("Notifications (WebView support limited)", permissions.notifications) { permissions = permissions.copy(notifications = it) }
+        PermissionSwitch("Clipboard (WebView support limited)", permissions.clipboard) { permissions = permissions.copy(clipboard = it) }
+        PermissionSwitch("Downloads", permissions.downloads) { permissions = permissions.copy(downloads = it) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = ::submit) { Text("Save") }
@@ -636,6 +749,7 @@ private fun BrowserScreen(
     var showPrivacy by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showDownloads by remember { mutableStateOf(false) }
     var showSuggestions by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
     var confirmClearData by remember { mutableStateOf(false) }
@@ -682,6 +796,7 @@ private fun BrowserScreen(
             showPrivacy -> showPrivacy = false
             showBookmarks -> showBookmarks = false
             showHistory -> showHistory = false
+            showDownloads -> showDownloads = false
             showTabs -> showTabs = false
             session.canGoBack -> session.webView.goBack()
             session.tabs.size > 1 -> session.closeActiveTab(onClose)
@@ -759,6 +874,9 @@ private fun BrowserScreen(
                         }
                     }
                 }
+                TextButton(onClick = { showDownloads = true }) {
+                    Text("Downloads ${session.downloads.size}")
+                }
                 Box {
                     TextButton(onClick = { showTabs = true }) { Text("Tabs ${session.tabs.size}") }
                     DropdownMenu(expanded = showTabs, onDismissRequest = { showTabs = false }) {
@@ -797,7 +915,15 @@ private fun BrowserScreen(
             TextButton(onClick = onClose) { Text("Close") }
         }
 
-        if (showPrivacy) {
+        if (showDownloads) {
+            DownloadsPanel(
+                downloads = session.downloads,
+                onBack = { showDownloads = false },
+                onPause = session::pauseDownload,
+                onResume = session::resumeDownload,
+                onCancel = session::cancelDownload,
+            )
+        } else if (showPrivacy) {
             PrivacyDashboard(
                 session = session,
                 profile = savedProfile,
@@ -889,6 +1015,71 @@ private fun BrowserScreen(
                 TextButton(onClick = { confirmClearData = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+private fun DownloadsPanel(
+    downloads: List<ProfileDownload>,
+    onBack: () -> Unit,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
+    onCancel: (String) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Downloads", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+            TextButton(onClick = onBack) { Text("Back to page") }
+        }
+        Text(
+            "Downloads use this profile's proxy when configured. Files are saved in Profile Browser's app-specific Downloads folder.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (downloads.isEmpty()) {
+            Text("No downloads yet.")
+        } else {
+            downloads.forEach { item ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(item.fileName, style = MaterialTheme.typography.titleMedium)
+                        Text(item.status, style = MaterialTheme.typography.labelMedium)
+                        if (item.totalBytes > 0) {
+                            LinearProgressIndicator(
+                                progress = { item.progress / 100f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                "${android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, item.downloadedBytes)} / ${android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, item.totalBytes)}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        } else if (item.status == "Downloading") {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, item.downloadedBytes),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        item.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        Text(item.url, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (item.status == "Downloading") {
+                                TextButton(onClick = { onPause(item.id) }) { Text("Pause") }
+                            }
+                            if (item.status in setOf("Paused", "Interrupted", "Failed")) {
+                                TextButton(onClick = { onResume(item.id) }) { Text("Resume") }
+                            }
+                            if (item.status !in setOf("Completed", "Cancelled")) {
+                                TextButton(onClick = { onCancel(item.id) }) { Text("Cancel") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

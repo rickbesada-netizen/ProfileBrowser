@@ -30,6 +30,39 @@ class MainActivity : FragmentActivity() {
     private var stoppedAt = 0L
 
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingBackup: ByteArray? = null
+    private var pendingImportPassword: CharArray? = null
+    private val backupSaver =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+            val bytes = pendingBackup
+            pendingBackup = null
+            if (uri != null && bytes != null) {
+                runCatching { contentResolver.openOutputStream(uri)?.use { it.write(bytes) } }
+                    .onSuccess { viewModel.show("Encrypted profile backup saved") }
+                    .onFailure { viewModel.show("Couldn't save backup: ${it.message}") }
+            }
+        }
+    private val backupPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val password = pendingImportPassword
+            pendingImportPassword = null
+            if (uri != null && password != null) {
+                runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+                    .onSuccess { bytes ->
+                        if (bytes == null) {
+                            password.fill('\u0000')
+                            viewModel.show("Couldn't read that backup file")
+                        }
+                        else viewModel.importBackup(bytes, password)
+                    }
+                    .onFailure {
+                        password.fill('\u0000')
+                        viewModel.show("Couldn't read backup: ${it.message}")
+                    }
+            } else {
+                password?.fill('\u0000')
+            }
+        }
     private val filePicker =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             fileCallback?.onReceiveValue(
@@ -67,6 +100,17 @@ class MainActivity : FragmentActivity() {
                     AppLock.prompt(this, onSuccess = viewModel::unlock, onError = viewModel::show)
                 },
                 onToggleLock = ::toggleLock,
+                onExportBackup = { password, includeHistory ->
+                    val bytes = viewModel.exportBackup(password, includeHistory)
+                    if (bytes != null) {
+                        pendingBackup = bytes
+                        backupSaver.launch("ProfileBrowser-backup.pbr")
+                    }
+                },
+                onImportBackup = { password ->
+                    pendingImportPassword = password
+                    backupPicker.launch(arrayOf("*/*"))
+                },
             )
         }
     }
@@ -101,6 +145,7 @@ class MainActivity : FragmentActivity() {
         val old = session
         session = null
         old?.close()
+        if (old?.profile?.incognito == true) viewModel.delete(old.profile.id)
     }
 
     private fun toggleLock(enabled: Boolean) {
@@ -125,6 +170,20 @@ class MainActivity : FragmentActivity() {
             viewModel.show("No app found to pick a file")
             false
         }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (requestCode == BrowserSession.WEB_PERMISSION_REQUEST ||
+            requestCode == BrowserSession.GEO_PERMISSION_REQUEST
+        ) {
+            session?.onRuntimePermissionsResult(requestCode, grantResults)
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     override fun onStart() {

@@ -1,6 +1,8 @@
 package com.example.profilebrowser
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.app.DownloadManager
 import android.app.Activity
 import android.graphics.Bitmap
@@ -17,6 +19,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.URLUtil
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +57,11 @@ class BrowserSession(
     class AuthRequest(val host: String, val realm: String, val handler: HttpAuthHandler)
 
     private lateinit var webProfile: Profile
+    private val downloadEngine = ProfileDownloadEngine(activity, profile)
+    val downloads get() = downloadEngine.items
+    fun pauseDownload(id: String) = downloadEngine.pause(id)
+    fun resumeDownload(id: String) = downloadEngine.resume(id)
+    fun cancelDownload(id: String) = downloadEngine.cancel(id)
     var tabs by mutableStateOf<List<BrowserTab>>(emptyList())
         private set
     var activeTabId by mutableStateOf("")
@@ -77,34 +85,82 @@ class BrowserSession(
         private set
     var fingerprintDiagnostics by mutableStateOf<List<FingerprintDiagnostic>>(emptyList())
         private set
+    private var pendingWebPermission: android.webkit.PermissionRequest? = null
+    private var pendingWebResources: Array<String> = emptyArray()
+    private var pendingGeo: Pair<String, android.webkit.GeolocationPermissions.Callback>? = null
 
     /** Reads the fingerprint signals exposed to the currently loaded page. This is diagnostic only. */
     fun runFingerprintDiagnostics() {
         val script = """
             (function () {
               const n = navigator;
-              let webgl = "Unavailable";
+              let webgl = "Unavailable", webglVendor = "Unavailable", webglCaps = "Unavailable";
               try {
                 const canvas = document.createElement("canvas");
                 const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
                 const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
                 webgl = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : (gl ? "Renderer hidden" : "Unavailable");
+                webglVendor = ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : "Not exposed";
+                webglCaps = gl ? String(gl.getParameter(gl.MAX_TEXTURE_SIZE)) : "Unavailable";
               } catch (e) { webgl = "Unavailable"; }
+              let canvasSignal = "Unavailable";
+              try {
+                const c = document.createElement("canvas"), x = c.getContext("2d");
+                c.width = 120; c.height = 32;
+                x.textBaseline = "top"; x.font = "14px Arial";
+                x.fillStyle = "#f60"; x.fillRect(2, 2, 40, 20);
+                x.fillStyle = "#069"; x.fillText("Profile Browser 🔎", 4, 4);
+                const pixels = x.getImageData(0, 0, 120, 32).data;
+                let hash = 2166136261;
+                for (let i = 0; i < pixels.length; i += 7) hash = Math.imul(hash ^ pixels[i], 16777619);
+                canvasSignal = (hash >>> 0).toString(16);
+              } catch (e) { canvasSignal = "Blocked"; }
               const hints = n.userAgentData
                 ? n.userAgentData.platform + " · " + n.userAgentData.brands.map(function (b) { return b.brand + " " + b.version; }).join(", ")
                 : "Not exposed by WebView";
+              const ua = n.userAgent || "";
+              const platform = n.platform || "";
+              let uaPlatformCheck = "No obvious mismatch";
+              if (/Android/i.test(ua) && !/Android|Linux/i.test(platform)) uaPlatformCheck = "Potential mismatch: Android UA vs " + platform;
+              if (/Windows/i.test(ua) && !/Win/i.test(platform)) uaPlatformCheck = "Potential mismatch: Windows UA vs " + platform;
+              if (/iPhone|iPad|iPod/i.test(ua) && !/iPhone|iPad|iPod|Mac/i.test(platform)) uaPlatformCheck = "Potential mismatch: Apple mobile UA vs " + platform;
+              const languageCheck = n.languages && n.languages.length && n.languages[0] !== n.language
+                ? "Potential mismatch: language differs from first language entry"
+                : "Consistent";
+              const storage = function (key) { try { return String(!!window[key]); } catch (e) { return "Blocked"; } };
+              const connection = n.connection || n.mozConnection || n.webkitConnection;
               return JSON.stringify({
                 userAgent: n.userAgent || "Unavailable",
                 platform: n.platform || "Unavailable",
                 clientHints: hints,
                 language: n.language || "Unavailable",
+                languages: (n.languages || []).join(", ") || "Unavailable",
                 timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Unavailable",
+                timezoneOffset: String(new Date().getTimezoneOffset()),
                 screen: window.screen ? window.screen.width + " × " + window.screen.height : "Unavailable",
+                availableScreen: window.screen ? window.screen.availWidth + " × " + window.screen.availHeight : "Unavailable",
+                colorDepth: window.screen ? String(window.screen.colorDepth) : "Unavailable",
+                viewport: window.innerWidth + " × " + window.innerHeight,
                 pixelRatio: String(window.devicePixelRatio || "Unavailable"),
                 cores: String(n.hardwareConcurrency || "Unavailable"),
                 memory: String(n.deviceMemory || "Not exposed"),
                 touch: String(n.maxTouchPoints || 0),
-                webgl: webgl
+                cookies: String(n.cookieEnabled),
+                doNotTrack: String(n.doNotTrack || window.doNotTrack || "Not set"),
+                plugins: String(n.plugins ? n.plugins.length : "Not exposed"),
+                connection: connection ? [connection.effectiveType, connection.downlink, connection.rtt].join(" / ") : "Not exposed",
+                localStorage: storage("localStorage"),
+                sessionStorage: storage("sessionStorage"),
+                indexedDB: storage("indexedDB"),
+                canvas: canvasSignal,
+                audioApi: String(!!(window.OfflineAudioContext || window.webkitOfflineAudioContext)),
+                webgl: webgl,
+                webglVendor: webglVendor,
+                webglMaxTexture: webglCaps,
+                orientation: screen.orientation ? (screen.orientation.type + " · " + screen.orientation.angle) : "Not exposed",
+                colorScheme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+                uaPlatformConsistency: uaPlatformCheck,
+                languageConsistency: languageCheck
               });
             })()
         """.trimIndent()
@@ -126,6 +182,26 @@ class BrowserSession(
                     FingerprintDiagnostic("Device memory", values.optString("memory", "Unavailable")),
                     FingerprintDiagnostic("Touch points", values.optString("touch", "Unavailable")),
                     FingerprintDiagnostic("WebGL renderer", values.optString("webgl", "Unavailable")),
+                    FingerprintDiagnostic("WebGL vendor", values.optString("webglVendor", "Unavailable")),
+                    FingerprintDiagnostic("WebGL max texture", values.optString("webglMaxTexture", "Unavailable")),
+                    FingerprintDiagnostic("Canvas signal", values.optString("canvas", "Unavailable")),
+                    FingerprintDiagnostic("Audio API", values.optString("audioApi", "Unavailable")),
+                    FingerprintDiagnostic("Languages", values.optString("languages", "Unavailable")),
+                    FingerprintDiagnostic("Timezone offset", values.optString("timezoneOffset", "Unavailable")),
+                    FingerprintDiagnostic("Available screen", values.optString("availableScreen", "Unavailable")),
+                    FingerprintDiagnostic("Screen colour depth", values.optString("colorDepth", "Unavailable")),
+                    FingerprintDiagnostic("Viewport", values.optString("viewport", "Unavailable")),
+                    FingerprintDiagnostic("Cookies enabled", values.optString("cookies", "Unavailable")),
+                    FingerprintDiagnostic("Do Not Track", values.optString("doNotTrack", "Unavailable")),
+                    FingerprintDiagnostic("Plugins", values.optString("plugins", "Unavailable")),
+                    FingerprintDiagnostic("Network connection", values.optString("connection", "Unavailable")),
+                    FingerprintDiagnostic("Local storage", values.optString("localStorage", "Unavailable")),
+                    FingerprintDiagnostic("Session storage", values.optString("sessionStorage", "Unavailable")),
+                    FingerprintDiagnostic("IndexedDB", values.optString("indexedDB", "Unavailable")),
+                    FingerprintDiagnostic("Orientation", values.optString("orientation", "Unavailable")),
+                    FingerprintDiagnostic("Colour scheme", values.optString("colorScheme", "Unavailable")),
+                    FingerprintDiagnostic("UA / platform consistency", values.optString("uaPlatformConsistency", "Unavailable")),
+                    FingerprintDiagnostic("Language consistency", values.optString("languageConsistency", "Unavailable")),
                 )
             }
         }
@@ -196,10 +272,7 @@ class BrowserSession(
         activeTabId = tabs.last().id
     }
 
-    /**
-     * DownloadManager does not inherit WebView's per-app proxy configuration. Downloads are
-     * therefore deliberately refused for proxied profiles rather than silently leaking direct.
-     */
+    /** Enqueue a download using the profile's own proxy and cookies. */
     private fun startDownload(
         url: String,
         userAgent: String?,
@@ -211,32 +284,22 @@ class BrowserSession(
             onMessage("This download link type isn't supported")
             return
         }
-        if (profile.proxy != null) {
-            onMessage("Downloads are disabled for proxy profiles to prevent bypassing your proxy")
+        if (!profile.permissions.downloads) {
+            onMessage("Downloads are disabled for this profile")
             return
         }
         val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
             .replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_")
             .take(120)
             .ifBlank { "download" }
-        val request = DownloadManager.Request(uri)
-            .setTitle(fileName)
-            .setDescription("Downloading with Profile Browser")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-        mimeType?.takeIf { it.isNotBlank() }?.let(request::setMimeType)
-        userAgent?.takeIf { it.isNotBlank() }?.let { request.addRequestHeader("User-Agent", it) }
-        webProfile.cookieManager.getCookie(url)?.takeIf { it.isNotBlank() }?.let {
-            request.addRequestHeader("Cookie", it)
-        }
-        val manager = activity.getSystemService(DownloadManager::class.java)
-        if (manager == null) {
-            onMessage("Android downloads aren't available on this device")
-            return
-        }
-        runCatching { manager.enqueue(request) }
-            .onSuccess { onMessage("Download started: $fileName") }
-            .onFailure { onMessage("Couldn't start download: ${it.message ?: "unknown error"}") }
+        downloadEngine.enqueue(
+            url = url,
+            fileName = fileName,
+            mimeType = mimeType,
+            userAgent = userAgent,
+            cookie = webProfile.cookieManager.getCookie(url),
+        )
+        onMessage("Download added to the profile download manager")
     }
 
     /**
@@ -275,6 +338,25 @@ class BrowserSession(
         }
     }
 
+    fun onRuntimePermissionsResult(requestCode: Int, grantResults: IntArray) {
+        if (requestCode == WEB_PERMISSION_REQUEST) {
+            val webRequest = pendingWebPermission
+            if (webRequest != null) {
+                val granted = grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+                if (granted) webRequest.grant(pendingWebResources) else webRequest.deny()
+                pendingWebPermission = null
+                pendingWebResources = emptyArray()
+            }
+        } else if (requestCode == GEO_PERMISSION_REQUEST) {
+            val geo = pendingGeo
+            if (geo != null) {
+                val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+                geo.second.invoke(geo.first, granted, false)
+                pendingGeo = null
+            }
+        }
+    }
+
     fun answerAuth(username: String, password: String) {
         authRequest?.handler?.proceed(username, password)
         authRequest = null
@@ -300,6 +382,17 @@ class BrowserSession(
 
     fun close() {
         cancelAuth()
+        if (profile.incognito) {
+            downloadEngine.eraseTemporaryDownloads()
+            // WebView cannot delete a profile that was used in this process. Clear its
+            // cookies, storage and cache now, then queue profile deletion for the next cold start.
+            clearBrowsingData { destroySession() }
+        } else {
+            destroySession()
+        }
+    }
+
+    private fun destroySession() {
         webProfile.cookieManager.flush()
         tabs.forEach { tab ->
             (tab.webView.parent as? ViewGroup)?.removeView(tab.webView)
@@ -389,5 +482,66 @@ class BrowserSession(
             callback: ValueCallback<Array<Uri>>,
             params: FileChooserParams,
         ): Boolean = pickFiles(params, callback)
+
+        override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+            val required = mutableListOf<String>()
+            var allowed = true
+            request.resources.forEach { resource ->
+                when (resource) {
+                    android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE -> {
+                        if (profile.permissions.camera) required += Manifest.permission.CAMERA else allowed = false
+                    }
+                    android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE -> {
+                        if (profile.permissions.microphone) required += Manifest.permission.RECORD_AUDIO else allowed = false
+                    }
+                    else -> allowed = false
+                }
+            }
+            if (!allowed || request.resources.isEmpty()) {
+                request.deny()
+                onMessage("This profile blocks one or more requested website permissions")
+                return
+            }
+            val missing = required.distinct().filter {
+                ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing.isEmpty()) {
+                request.grant(request.resources)
+            } else {
+                pendingWebPermission?.deny()
+                pendingWebPermission = request
+                pendingWebResources = request.resources
+                activity.requestPermissions(missing.toTypedArray(), WEB_PERMISSION_REQUEST)
+            }
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(
+            origin: String,
+            callback: android.webkit.GeolocationPermissions.Callback,
+        ) {
+            if (!profile.permissions.location) {
+                callback.invoke(origin, false, false)
+                onMessage("Location is blocked for this profile")
+                return
+            }
+            if (ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                callback.invoke(origin, true, false)
+            } else {
+                pendingGeo = origin to callback
+                activity.requestPermissions(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    GEO_PERMISSION_REQUEST,
+                )
+            }
+        }
+    }
+
+    companion object {
+        const val WEB_PERMISSION_REQUEST = 731
+        const val GEO_PERMISSION_REQUEST = 732
     }
 }

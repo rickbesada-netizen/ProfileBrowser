@@ -34,11 +34,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) { store.load() }
+            val cleaned = result.data.removeTemporaryProfiles()
             _state.value = _state.value.copy(
-                data = result.data,
-                unlocked = !result.data.lockEnabled,
+                data = cleaned,
+                unlocked = !cleaned.lockEnabled,
                 message = if (result.recovered) "Saved profiles couldn't be read. Starting fresh." else null,
             )
+            // A temporary profile never survives an app restart, including a process crash.
+            if (cleaned != result.data) withContext(Dispatchers.IO) { store.save(cleaned) }
             // Nothing has been opened yet, so this is the moment old data can be erased.
             purge()
         }
@@ -50,6 +53,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val source = _state.value.data?.profiles?.find { it.id == id } ?: return
         update { it.duplicate(id) }
         show("${source.name} duplicated with fresh site data")
+    }
+
+    fun exportBackup(password: CharArray, includeHistory: Boolean): ByteArray? {
+        val current = _state.value.data ?: return null
+        return try {
+            ProfileBackup.export(current, password, includeHistory)
+        } catch (failure: Exception) {
+            show(failure.message ?: "Couldn't create backup")
+            null
+        } finally {
+            password.fill('\u0000')
+        }
+    }
+
+    fun importBackup(blob: ByteArray, password: CharArray) {
+        try {
+            val imported = ProfileBackup.import(blob, password)
+            update { ProfileBackup.merge(it, imported) }
+            show("Restored ${imported.size} profile(s). Imported profiles use fresh website storage.")
+        } catch (failure: Exception) {
+            show(failure.message ?: "Couldn't restore backup")
+        } finally {
+            password.fill('\u0000')
+        }
+    }
+
+    fun createIncognito() {
+        val current = _state.value.data ?: return
+        var number = 1
+        val names = current.profiles.map { it.name.lowercase() }.toSet()
+        while ("incognito $number" in names) number++
+        val temporary = BrowserProfile(name = "Incognito $number", incognito = true)
+        update { it.upsert(temporary) }
+        show("Temporary profile created. Its site data will be erased when closed.")
     }
 
     fun delete(id: String) {
