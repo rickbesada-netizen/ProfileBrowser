@@ -61,6 +61,17 @@ data class FingerprintConfig(
 @Serializable
 data class FingerprintValue(val label: String, val value: String)
 
+/** Per-profile website permission defaults. Sensitive capabilities are denied until enabled. */
+@Serializable
+data class ProfilePermissions(
+    val camera: Boolean = false,
+    val microphone: Boolean = false,
+    val location: Boolean = false,
+    val notifications: Boolean = false,
+    val clipboard: Boolean = false,
+    val downloads: Boolean = true,
+)
+
 @Serializable
 data class Bookmark(val title: String, val url: String)
 
