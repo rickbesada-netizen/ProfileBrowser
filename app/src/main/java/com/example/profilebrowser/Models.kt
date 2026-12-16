@@ -102,6 +102,10 @@ data class BrowserProfile(
     /** Last JavaScript-visible fingerprint snapshot captured for this profile. */
     val fingerprintSnapshot: List<FingerprintValue> = emptyList(),
     val fingerprintSnapshotAt: Long = 0,
+    /** Temporary profiles are deleted, including their WebView storage, when closed. */
+    val incognito: Boolean = false,
+    /** Website capability policy, independent for each profile. */
+    val permissions: ProfilePermissions = ProfilePermissions(),
 )
 
 fun BrowserProfile.recordTrackerBlocks(requestCount: Int, hosts: List<String>): BrowserProfile {
@@ -173,4 +177,13 @@ data class AppData(
     }
 
     fun erased(storageIds: Set<String>): AppData = copy(pendingErase = pendingErase - storageIds)
+
+    /** A process restart is also a close event for temporary profiles. */
+    fun removeTemporaryProfiles(): AppData {
+        val temporary = profiles.filter { it.incognito }
+        return copy(
+            profiles = profiles.filterNot { it.incognito },
+            pendingErase = pendingErase + temporary.map { it.storageId },
+        )
+    }
 }
