@@ -744,6 +744,7 @@ private fun BrowserScreen(
     var showPrivacy by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showDownloads by remember { mutableStateOf(false) }
     var showSuggestions by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
     var confirmClearData by remember { mutableStateOf(false) }
@@ -790,6 +791,7 @@ private fun BrowserScreen(
             showPrivacy -> showPrivacy = false
             showBookmarks -> showBookmarks = false
             showHistory -> showHistory = false
+            showDownloads -> showDownloads = false
             showTabs -> showTabs = false
             session.canGoBack -> session.webView.goBack()
             session.tabs.size > 1 -> session.closeActiveTab(onClose)
@@ -867,6 +869,9 @@ private fun BrowserScreen(
                         }
                     }
                 }
+                TextButton(onClick = { showDownloads = true }) {
+                    Text("Downloads ${session.downloads.size}")
+                }
                 Box {
                     TextButton(onClick = { showTabs = true }) { Text("Tabs ${session.tabs.size}") }
                     DropdownMenu(expanded = showTabs, onDismissRequest = { showTabs = false }) {
@@ -905,7 +910,15 @@ private fun BrowserScreen(
             TextButton(onClick = onClose) { Text("Close") }
         }
 
-        if (showPrivacy) {
+        if (showDownloads) {
+            DownloadsPanel(
+                downloads = session.downloads,
+                onBack = { showDownloads = false },
+                onPause = session::pauseDownload,
+                onResume = session::resumeDownload,
+                onCancel = session::cancelDownload,
+            )
+        } else if (showPrivacy) {
             PrivacyDashboard(
                 session = session,
                 profile = savedProfile,
@@ -997,6 +1010,71 @@ private fun BrowserScreen(
                 TextButton(onClick = { confirmClearData = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+private fun DownloadsPanel(
+    downloads: List<ProfileDownload>,
+    onBack: () -> Unit,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
+    onCancel: (String) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Downloads", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+            TextButton(onClick = onBack) { Text("Back to page") }
+        }
+        Text(
+            "Downloads use this profile's proxy when configured. Files are saved in Profile Browser's app-specific Downloads folder.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (downloads.isEmpty()) {
+            Text("No downloads yet.")
+        } else {
+            downloads.forEach { item ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(item.fileName, style = MaterialTheme.typography.titleMedium)
+                        Text(item.status, style = MaterialTheme.typography.labelMedium)
+                        if (item.totalBytes > 0) {
+                            LinearProgressIndicator(
+                                progress = { item.progress / 100f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                "${android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, item.downloadedBytes)} / ${android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, item.totalBytes)}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        } else if (item.status == "Downloading") {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                android.text.format.Formatter.formatShortFileSize(androidx.compose.ui.platform.LocalContext.current, item.downloadedBytes),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        item.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        Text(item.url, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (item.status == "Downloading") {
+                                TextButton(onClick = { onPause(item.id) }) { Text("Pause") }
+                            }
+                            if (item.status in setOf("Paused", "Interrupted", "Failed")) {
+                                TextButton(onClick = { onResume(item.id) }) { Text("Resume") }
+                            }
+                            if (item.status !in setOf("Completed", "Cancelled")) {
+                                TextButton(onClick = { onCancel(item.id) }) { Text("Cancel") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
