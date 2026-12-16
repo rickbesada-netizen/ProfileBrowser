@@ -55,6 +55,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         show("${source.name} duplicated with fresh site data")
     }
 
+    fun exportBackup(password: CharArray, includeHistory: Boolean): ByteArray? {
+        val current = _state.value.data ?: return null
+        return runCatching { ProfileBackup.export(current, password, includeHistory) }
+            .onFailure { show(it.message ?: "Couldn't create backup") }
+            .getOrNull()
+    }
+
+    fun importBackup(blob: ByteArray, password: CharArray) {
+        runCatching { ProfileBackup.import(blob, password) }
+            .onSuccess { imported ->
+                update { ProfileBackup.merge(it, imported) }
+                show("Restored ${imported.size} profile(s). Imported profiles use fresh website storage.")
+            }
+            .onFailure { show(it.message ?: "Couldn't restore backup") }
+    }
+
     fun createIncognito() {
         val current = _state.value.data ?: return
         var number = 1
