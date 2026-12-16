@@ -851,6 +851,40 @@ private fun PrivacyDashboard(
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Fingerprint diagnostics", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Read the browser and device signals visible to the current page in this profile.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Button(onClick = session::runFingerprintDiagnostics, modifier = Modifier.fillMaxWidth()) {
+                    Text("Run fingerprint check")
+                }
+                if (session.fingerprintDiagnostics.isNotEmpty()) {
+                    session.fingerprintDiagnostics.forEach { item ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(item.label, Modifier.weight(0.8f), style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                item.value,
+                                Modifier.weight(1.2f),
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "These are the values exposed to this page, not proof of complete fingerprint protection or another operating system's identity.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Blocked tracker domains", style = MaterialTheme.typography.titleMedium)
                 val recordedHosts = (profile.blockedTrackerHosts + session.blockedHosts)
                     .distinct().takeLast(20)
@@ -898,10 +932,3 @@ private fun AuthDialog(session: BrowserSession, request: BrowserSession.AuthRequ
                 Field("Username", username, { username = it })
                 Field("Password", password, { password = it }, KeyboardType.Password)
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { session.answerAuth(username, password) }) { Text("Sign in") }
-        },
-        dismissButton = { TextButton(onClick = session::cancelAuth) { Text("Cancel") } },
-    )
-}

@@ -24,7 +24,11 @@ import androidx.compose.runtime.setValue
 import androidx.webkit.Profile
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+import org.json.JSONTokener
 import java.util.UUID
+
+data class FingerprintDiagnostic(val label: String, val value: String)
 
 /** One independent page inside an open browser profile. */
 class BrowserTab internal constructor(val id: String, val webView: WebView) {
@@ -71,6 +75,61 @@ class BrowserSession(
         private set
     var blockedHosts by mutableStateOf<List<String>>(emptyList())
         private set
+    var fingerprintDiagnostics by mutableStateOf<List<FingerprintDiagnostic>>(emptyList())
+        private set
+
+    /** Reads the fingerprint signals exposed to the currently loaded page. This is diagnostic only. */
+    fun runFingerprintDiagnostics() {
+        val script = """
+            (function () {
+              const n = navigator;
+              let webgl = "Unavailable";
+              try {
+                const canvas = document.createElement("canvas");
+                const gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+                const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
+                webgl = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : (gl ? "Renderer hidden" : "Unavailable");
+              } catch (e) { webgl = "Unavailable"; }
+              const hints = n.userAgentData
+                ? n.userAgentData.platform + " · " + n.userAgentData.brands.map(function (b) { return b.brand + " " + b.version; }).join(", ")
+                : "Not exposed by WebView";
+              return JSON.stringify({
+                userAgent: n.userAgent || "Unavailable",
+                platform: n.platform || "Unavailable",
+                clientHints: hints,
+                language: n.language || "Unavailable",
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Unavailable",
+                screen: window.screen ? window.screen.width + " × " + window.screen.height : "Unavailable",
+                pixelRatio: String(window.devicePixelRatio || "Unavailable"),
+                cores: String(n.hardwareConcurrency || "Unavailable"),
+                memory: String(n.deviceMemory || "Not exposed"),
+                touch: String(n.maxTouchPoints || 0),
+                webgl: webgl
+              });
+            })()
+        """.trimIndent()
+        webView.evaluateJavascript(script) { raw ->
+            val encoded = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull()
+            val values = runCatching { JSONObject(encoded ?: "{}") }.getOrNull()
+            if (values == null) {
+                onMessage("Couldn't read fingerprint diagnostics from this page")
+            } else {
+                fingerprintDiagnostics = listOf(
+                    FingerprintDiagnostic("User-Agent", values.optString("userAgent", "Unavailable")),
+                    FingerprintDiagnostic("Platform", values.optString("platform", "Unavailable")),
+                    FingerprintDiagnostic("Client Hints", values.optString("clientHints", "Unavailable")),
+                    FingerprintDiagnostic("Language", values.optString("language", "Unavailable")),
+                    FingerprintDiagnostic("Timezone", values.optString("timezone", "Unavailable")),
+                    FingerprintDiagnostic("Screen", values.optString("screen", "Unavailable")),
+                    FingerprintDiagnostic("Pixel ratio", values.optString("pixelRatio", "Unavailable")),
+                    FingerprintDiagnostic("CPU cores", values.optString("cores", "Unavailable")),
+                    FingerprintDiagnostic("Device memory", values.optString("memory", "Unavailable")),
+                    FingerprintDiagnostic("Touch points", values.optString("touch", "Unavailable")),
+                    FingerprintDiagnostic("WebGL renderer", values.optString("webgl", "Unavailable")),
+                )
+            }
+        }
+    }
 
     init {
         val first = createTab()
