@@ -419,6 +419,7 @@ class LogicTest {
         )
         val duplicate = AppData().upsert(profile).duplicate(profile.id).profiles.last()
         assertTrue(duplicate.savedSessions.isEmpty())
+        assertTrue(duplicate.assignedDomains.isEmpty())
     }
 
     @Test fun domainRoutingNormalisesDomainsAndMatchesSubdomains() {
