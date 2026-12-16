@@ -221,6 +221,7 @@ private fun ProfileList(
     var showFingerprintComparison by remember { mutableStateOf(false) }
     var backupDialog by remember { mutableStateOf(false) }
     var restoreDialog by remember { mutableStateOf(false) }
+    var selectedGroup by remember(data.profiles.map { it.profileGroup }.distinct()) { mutableStateOf("All") }
     var compareAId by remember(data.profiles.map { it.id }) {
         mutableStateOf(data.profiles.firstOrNull()?.id.orEmpty())
     }
@@ -251,16 +252,40 @@ private fun ProfileList(
                 }
             }
         }
+        if (data.profiles.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Groups", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (listOf("All") + data.profiles.map { it.profileGroup.ifBlank { "General" } }.distinct().sorted()).forEach { group ->
+                            FilterChip(
+                                selected = selectedGroup == group,
+                                onClick = { selectedGroup = group },
+                                label = { Text(group) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
         if (data.profiles.isEmpty()) {
             item { Text("Each profile keeps its own cookies, logins and site data. Create one to start.") }
         }
-        items(data.profiles, key = { it.id }) { profile ->
+        val visibleProfiles = data.profiles.filter {
+            selectedGroup == "All" || it.profileGroup.ifBlank { "General" } == selectedGroup
+        }
+        items(visibleProfiles, key = { it.id }) { profile ->
             Card(Modifier.fillMaxWidth().clickable(onClickLabel = "Open") { onOpen(profile) }) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             profile.name + if (profile.incognito) " · TEMPORARY" else "",
                             style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            profile.profileGroup.ifBlank { "General" },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
                             profile.device.title + " · " +
@@ -424,6 +449,7 @@ private fun EditScreen(
     onCancel: () -> Unit,
 ) {
     var name by remember { mutableStateOf(initial.name) }
+    var profileGroup by remember { mutableStateOf(initial.profileGroup.ifBlank { "General" }) }
     var startUrl by remember { mutableStateOf(initial.startUrl) }
     var device by remember { mutableStateOf(initial.device) }
     var choosingDevice by remember { mutableStateOf(false) }
@@ -462,7 +488,8 @@ private fun EditScreen(
         error = if (name.isBlank()) "Enter a name" else proxy?.validationError() ?: fingerprint.validationError()
         if (error == null) {
             onSave(initial.copy(
-                name = name.trim(), startUrl = startUrl.trim(), proxy = proxy,
+                name = name.trim(), profileGroup = profileGroup.trim().ifBlank { "General" },
+                startUrl = startUrl.trim(), proxy = proxy,
                 device = device, fingerprint = fingerprint, permissions = permissions,
             ))
         }
@@ -477,6 +504,8 @@ private fun EditScreen(
             style = MaterialTheme.typography.headlineMedium,
         )
         Field("Name", name, { name = it })
+        Field("Group (e.g. Work, Personal, Shopping)", profileGroup, { profileGroup = it })
+        Text("Profiles in the same group still have completely separate cookies, logins, proxy settings and browsing data.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Field("Start page (optional)", startUrl, { startUrl = it }, KeyboardType.Uri)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
