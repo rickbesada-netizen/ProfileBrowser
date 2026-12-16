@@ -49,7 +49,10 @@ class MainActivity : FragmentActivity() {
             if (uri != null && password != null) {
                 runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }
                     .onSuccess { bytes ->
-                        if (bytes == null) viewModel.show("Couldn't read that backup file")
+                        if (bytes == null) {
+                            password.fill('\\u0000')
+                            viewModel.show("Couldn't read that backup file")
+                        }
                         else viewModel.importBackup(bytes, password)
                     }
                     .onFailure {
